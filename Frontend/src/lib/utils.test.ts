@@ -62,9 +62,9 @@ describe("available", () => {
 });
 
 describe("money", () => {
-  it("formats a number with thousands separators and no decimals", () => {
-    expect(money(84000)).toBe("84,000");
-    expect(money(0)).toBe("0");
+  it("formats a number with thousands separators, no decimals, and the configured currency label", () => {
+    expect(money(84000)).toBe("84,000 د.ع");
+    expect(money(0)).toBe("0 د.ع");
   });
 });
 
