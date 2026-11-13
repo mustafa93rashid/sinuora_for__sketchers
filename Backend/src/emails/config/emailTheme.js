@@ -27,14 +27,14 @@ const EMAIL_THEME = {
   },
 
   company: {
-    name: "LSA",
-    tagline: "Engineering & Energy Solutions",
+    name: "SINUORA",
+    tagline: "استوديو العمليات",
 
-logo: {
-  url: "https://res.cloudinary.com/dwfyjisit/image/upload/v1785780767/Logo2_xkktdk.png",
-  width: 60,
-  alt: "LSA Logo",
-},
+    // No logo yet - renders with no image (not a broken one) until set.
+    // Use a PNG, not SVG: Gmail and several other email clients do not
+    // render SVG at all. Once a logo image is hosted, point to it with:
+    // logo: { url: "https://<production-domain>/email-logo.png", width: 60, alt: "Sinuora" },
+    logo: null,
   },
 };
 

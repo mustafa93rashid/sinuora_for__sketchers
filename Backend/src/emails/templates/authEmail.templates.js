@@ -92,7 +92,7 @@ const createPasswordResetTemplate = ({ fullName, resetUrl }) => {
     ${createEmailHeading({
       eyebrow: "Account security",
       title: "Reset Your Password",
-      description: "We received a request to reset your LSA account password.",
+      description: "We received a request to reset your SINUORA account password.",
     })}
 
     <p
@@ -150,7 +150,7 @@ const createPasswordResetTemplate = ({ fullName, resetUrl }) => {
   return createBaseEmailLayout({
     title: "Reset Your Password",
     eyebrow: "Password Reset",
-    preheader: "Use the secure link to reset your LSA account password.",
+    preheader: "Use the secure link to reset your SINUORA account password.",
     content,
   });
 };
@@ -162,10 +162,10 @@ const createAccountActivationTemplate = ({ fullName, activationUrl }) => {
 
   const content = `
     ${createEmailHeading({
-      eyebrow: "Welcome to LSA",
+      eyebrow: "Welcome to SINUORA",
       title: "Activate Your Dashboard Account",
       description:
-        "An administrator has created an LSA dashboard account for you.",
+        "An administrator has created a SINUORA dashboard account for you.",
     })}
 
     <p
@@ -210,9 +210,9 @@ const createAccountActivationTemplate = ({ fullName, activationUrl }) => {
   `;
 
   return createBaseEmailLayout({
-    title: "Activate Your LSA Account",
+    title: "Activate Your SINUORA Account",
     eyebrow: "Account Activation",
-    preheader: "Activate your new LSA dashboard account.",
+    preheader: "Activate your new SINUORA dashboard account.",
     content,
   });
 };

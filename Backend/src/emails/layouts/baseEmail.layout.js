@@ -15,7 +15,7 @@ const escapeHtml = (value = "") => {
 
 const createBaseEmailLayout = ({
   title,
-  eyebrow = "LSA Notification",
+  eyebrow = "SINUORA Notification",
   preheader = "",
   content,
   footerText = "This is an automated message. Please do not reply to this email.",
@@ -137,6 +137,9 @@ const createBaseEmailLayout = ({
                           "
                         >
 
+${
+  company.logo?.url
+    ? `
                           <table
                             role="presentation"
                             width="100%"
@@ -151,9 +154,6 @@ const createBaseEmailLayout = ({
                                 valign="middle"
                               >
 
-${
-  company.logo?.url
-    ? `
 <img
   src="${escapeHtml(company.logo.url)}"
   width="${company.logo.width}"
@@ -169,9 +169,6 @@ ${
     text-decoration: none;
   "
 />
-    `
-    : ""
-}
                               </td>
 
 
@@ -211,6 +208,52 @@ ${
                             </tr>
 
                           </table>
+    `
+    : `
+                          <table
+                            role="presentation"
+                            width="100%"
+                            cellpadding="0"
+                            cellspacing="0"
+                            border="0"
+                          >
+
+                            <tr>
+
+                              <td
+                                valign="middle"
+                              >
+
+                                <p
+                                  style="
+                                    margin: 0 0 3px;
+                                    color: ${colors.white};
+                                    font-size: 13px;
+                                    line-height: 1.3;
+                                    font-weight: 700;
+                                  "
+                                >
+                                  ${escapeHtml(company.name)}
+                                </p>
+
+                                <p
+                                  style="
+                                    margin: 0;
+                                    color: rgba(255, 255, 255, 0.70);
+                                    font-size: 10px;
+                                    line-height: 1.4;
+                                  "
+                                >
+                                  ${escapeHtml(company.tagline)}
+                                </p>
+
+                              </td>
+
+                            </tr>
+
+                          </table>
+    `
+}
 
                         </td>
 

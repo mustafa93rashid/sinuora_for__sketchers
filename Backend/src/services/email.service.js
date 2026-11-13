@@ -47,7 +47,7 @@ const transporter = createTransporter();
 
 const sendEmail = async ({ to, subject, text, html, replyTo }) => {
   const mailOptions = {
-    from: `"${process.env.EMAIL_FROM_NAME || "LSA"}" <${
+    from: `"${process.env.EMAIL_FROM_NAME || "SINUORA"}" <${
       process.env.EMAIL_FROM || process.env.EMAIL_USER
     }>`,
     to,
@@ -74,12 +74,12 @@ const verifyEmailConnection = async () => {
 // ==================== Send Password Reset Email ====================
 
 const sendPasswordResetEmail = async ({ to, fullName, resetUrl }) => {
-  const subject = "Reset Your LSA Password";
+  const subject = "Reset Your SINUORA Password";
 
   const text = `
 Hello ${fullName || "User"},
 
-We received a request to reset your LSA account password.
+We received a request to reset your SINUORA account password.
 
 Reset your password using this link:
 
@@ -147,7 +147,7 @@ const sendPasswordChangeVerificationEmail = async ({
   fullName,
   verificationCode,
 }) => {
-  const subject = "Confirm Your LSA Password Change";
+  const subject = "Confirm Your SINUORA Password Change";
 
   const text = `
 Hello ${fullName || "User"},
@@ -186,7 +186,7 @@ const sendEmailChangeVerificationEmail = async ({
   fullName,
   verificationCode,
 }) => {
-  const subject = "Confirm Your New LSA Email Address";
+  const subject = "Confirm Your New SINUORA Email Address";
 
   const text = `
 Hello ${fullName || "User"},
@@ -221,12 +221,12 @@ Do not share this code with anyone. If you did not request this change, you can 
 // ==================== Send Account Activation Email ====================
 
 const sendAccountActivationEmail = async ({ to, fullName, activationUrl }) => {
-  const subject = "Activate Your LSA Account";
+  const subject = "Activate Your SINUORA Account";
 
   const text = `
 Hello ${fullName || "User"},
 
-An administrator created an LSA dashboard account for you.
+An administrator created a SINUORA dashboard account for you.
 
 Activate your account using this link:
 
