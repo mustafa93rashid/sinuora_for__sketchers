@@ -7,39 +7,39 @@ const validate = require("../middlewares/validate");
 const passwordValidationRules = (fieldName = "newPassword") => {
   return body(fieldName)
     .notEmpty()
-    .withMessage("New password is required")
+    .withMessage("كلمة المرور الجديدة مطلوبة")
     .bail()
     .isString()
-    .withMessage("New password must be a string")
+    .withMessage("يجب أن تكون كلمة المرور الجديدة نصًا")
     .bail()
     .isLength({ min: 8, max: 128 })
-    .withMessage("New password must be between 8 and 128 characters")
+    .withMessage("يجب أن تتكون كلمة المرور الجديدة من 8 إلى 128 حرفًا")
     .bail()
     .matches(/[a-z]/)
-    .withMessage("New password must contain at least one lowercase letter")
+    .withMessage("يجب أن تحتوي كلمة المرور الجديدة على حرف صغير واحد على الأقل")
     .bail()
     .matches(/[A-Z]/)
-    .withMessage("New password must contain at least one uppercase letter")
+    .withMessage("يجب أن تحتوي كلمة المرور الجديدة على حرف كبير واحد على الأقل")
     .bail()
     .matches(/\d/)
-    .withMessage("New password must contain at least one number")
+    .withMessage("يجب أن تحتوي كلمة المرور الجديدة على رقم واحد على الأقل")
     .bail()
     .matches(/[@$!%*?&#^()_\-+=]/)
-    .withMessage("New password must contain at least one special character");
+    .withMessage("يجب أن تحتوي كلمة المرور الجديدة على رمز خاص واحد على الأقل");
 };
 
 // ==================== Confirm Password Validation ====================
 
 const confirmPasswordValidation = body("confirmPassword")
   .notEmpty()
-  .withMessage("Password confirmation is required")
+  .withMessage("تأكيد كلمة المرور مطلوب")
   .bail()
   .isString()
-  .withMessage("Password confirmation must be a string")
+  .withMessage("يجب أن يكون تأكيد كلمة المرور نصًا")
   .bail()
   .custom((value, { req }) => {
     if (value !== req.body.newPassword) {
-      throw new Error("Password confirmation does not match");
+      throw new Error("تأكيد كلمة المرور غير مطابق");
     }
 
     return true;
@@ -51,18 +51,18 @@ const loginValidation = [
   body("email")
     .trim()
     .notEmpty()
-    .withMessage("Email is required")
+    .withMessage("البريد الإلكتروني مطلوب")
     .bail()
     .isEmail()
-    .withMessage("Please enter a valid email address")
+    .withMessage("يرجى إدخال عنوان بريد إلكتروني صالح")
     .normalizeEmail(),
 
   body("password")
     .notEmpty()
-    .withMessage("Password is required")
+    .withMessage("كلمة المرور مطلوبة")
     .bail()
     .isString()
-    .withMessage("Password must be a string").bail().isLength({ max: 128 }),
+    .withMessage("يجب أن تكون كلمة المرور نصًا").bail().isLength({ max: 128 }),
 
   validate,
 ];
@@ -72,10 +72,10 @@ const loginValidation = [
 const requestPasswordChangeValidation = [
   body("currentPassword")
     .notEmpty()
-    .withMessage("Current password is required")
+    .withMessage("كلمة المرور الحالية مطلوبة")
     .bail()
     .isString()
-    .withMessage("Current password must be a string").bail().isLength({ max: 128 }),
+    .withMessage("يجب أن تكون كلمة المرور الحالية نصًا").bail().isLength({ max: 128 }),
 
   validate,
 ];
@@ -86,10 +86,10 @@ const verifyPasswordChangeValidation = [
   body("verificationCode")
     .trim()
     .notEmpty()
-    .withMessage("Verification code is required")
+    .withMessage("رمز التحقق مطلوب")
     .bail()
     .matches(/^\d{6}$/)
-    .withMessage("Verification code must contain exactly 6 digits"),
+    .withMessage("يجب أن يتكون رمز التحقق من 6 أرقام بالضبط"),
 
   passwordValidationRules(),
 
@@ -104,10 +104,10 @@ const forgotPasswordValidation = [
   body("email")
     .trim()
     .notEmpty()
-    .withMessage("Email is required")
+    .withMessage("البريد الإلكتروني مطلوب")
     .bail()
     .isEmail()
-    .withMessage("Please enter a valid email address")
+    .withMessage("يرجى إدخال عنوان بريد إلكتروني صالح")
     .normalizeEmail(),
 
   validate,

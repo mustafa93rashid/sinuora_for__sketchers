@@ -10,11 +10,11 @@ const handleValidationErrors = require("../middlewares/validate");
 const createProductValidation = [
   body("name")
     .exists({ checkFalsy: true })
-    .withMessage("Product name is required")
+    .withMessage("اسم المنتج مطلوب")
     .bail()
     .isString()
     .withMessage(
-      "Product name must be a string",
+      "يجب أن يكون اسم المنتج نصًا",
     )
     .bail()
     .trim()
@@ -23,16 +23,16 @@ const createProductValidation = [
       max: 150,
     })
     .withMessage(
-      "Product name must be between 2 and 150 characters",
+      "يجب أن يتكون اسم المنتج من 2 إلى 150 حرفًا",
     ),
 
   body("modelCode")
     .exists({ checkFalsy: true })
-    .withMessage("Model code is required")
+    .withMessage("رمز الموديل مطلوب")
     .bail()
     .isString()
     .withMessage(
-      "Model code must be a string",
+      "يجب أن يكون رمز الموديل نصًا",
     )
     .bail()
     .trim()
@@ -41,14 +41,14 @@ const createProductValidation = [
       max: 100,
     })
     .withMessage(
-      "Model code cannot exceed 100 characters",
+      "يجب ألا يتجاوز رمز الموديل 100 حرف",
     ),
 
   body("description")
     .optional()
     .isString()
     .withMessage(
-      "Description must be a string",
+      "يجب أن يكون الوصف نصًا",
     )
     .bail()
     .trim()
@@ -56,27 +56,27 @@ const createProductValidation = [
       max: 2000,
     })
     .withMessage(
-      "Description cannot exceed 2000 characters",
+      "يجب ألا يتجاوز الوصف 2000 حرف",
     ),
 
   body("brand")
     .optional()
     .isString()
-    .withMessage("Brand must be a string")
+    .withMessage("يجب أن تكون العلامة التجارية نصًا")
     .bail()
     .trim()
     .isLength({
       max: 100,
     })
     .withMessage(
-      "Brand cannot exceed 100 characters",
+      "يجب ألا تتجاوز العلامة التجارية 100 حرف",
     ),
 
   body("category")
     .optional()
     .isString()
     .withMessage(
-      "Category must be a string",
+      "يجب أن تكون الفئة نصًا",
     )
     .bail()
     .trim()
@@ -84,14 +84,14 @@ const createProductValidation = [
       max: 100,
     })
     .withMessage(
-      "Category cannot exceed 100 characters",
+      "يجب ألا تتجاوز الفئة 100 حرف",
     ),
 
   body("costPrice")
     .optional()
     .isInt({ min: 0, max: Number.MAX_SAFE_INTEGER })
     .withMessage(
-      "Cost price must be 0 or greater",
+      "يجب أن تكون تكلفة المنتج 0 أو أكبر",
     )
     .toInt(),
 
@@ -99,7 +99,7 @@ const createProductValidation = [
     .optional()
     .isInt({ min: 0, max: Number.MAX_SAFE_INTEGER })
     .withMessage(
-      "Sale price must be 0 or greater",
+      "يجب أن يكون سعر البيع 0 أو أكبر",
     )
     .toInt(),
 
@@ -111,13 +111,13 @@ const createProductValidation = [
 const updateProductValidation = [
   param("id")
     .isMongoId()
-    .withMessage("Invalid product id"),
+    .withMessage("معرّف المنتج غير صالح"),
 
   body("name")
     .optional()
     .isString()
     .withMessage(
-      "Product name must be a string",
+      "يجب أن يكون اسم المنتج نصًا",
     )
     .bail()
     .trim()
@@ -126,34 +126,34 @@ const updateProductValidation = [
       max: 150,
     })
     .withMessage(
-      "Product name must be between 2 and 150 characters",
+      "يجب أن يتكون اسم المنتج من 2 إلى 150 حرفًا",
     ),
 
   body("modelCode")
     .optional()
     .isString()
     .withMessage(
-      "Model code must be a string",
+      "يجب أن يكون رمز الموديل نصًا",
     )
     .bail()
     .trim()
     .notEmpty()
     .withMessage(
-      "Model code cannot be empty",
+      "رمز الموديل لا يمكن أن يكون فارغًا",
     )
     .bail()
     .isLength({
       max: 100,
     })
     .withMessage(
-      "Model code cannot exceed 100 characters",
+      "يجب ألا يتجاوز رمز الموديل 100 حرف",
     ),
 
   body("description")
     .optional()
     .isString()
     .withMessage(
-      "Description must be a string",
+      "يجب أن يكون الوصف نصًا",
     )
     .bail()
     .trim()
@@ -161,27 +161,27 @@ const updateProductValidation = [
       max: 2000,
     })
     .withMessage(
-      "Description cannot exceed 2000 characters",
+      "يجب ألا يتجاوز الوصف 2000 حرف",
     ),
 
   body("brand")
     .optional()
     .isString()
-    .withMessage("Brand must be a string")
+    .withMessage("يجب أن تكون العلامة التجارية نصًا")
     .bail()
     .trim()
     .isLength({
       max: 100,
     })
     .withMessage(
-      "Brand cannot exceed 100 characters",
+      "يجب ألا تتجاوز العلامة التجارية 100 حرف",
     ),
 
   body("category")
     .optional()
     .isString()
     .withMessage(
-      "Category must be a string",
+      "يجب أن تكون الفئة نصًا",
     )
     .bail()
     .trim()
@@ -189,14 +189,14 @@ const updateProductValidation = [
       max: 100,
     })
     .withMessage(
-      "Category cannot exceed 100 characters",
+      "يجب ألا تتجاوز الفئة 100 حرف",
     ),
 
   body("costPrice")
     .optional()
     .isInt({ min: 0, max: Number.MAX_SAFE_INTEGER })
     .withMessage(
-      "Cost price must be 0 or greater",
+      "يجب أن تكون تكلفة المنتج 0 أو أكبر",
     )
     .toInt(),
 
@@ -204,11 +204,11 @@ const updateProductValidation = [
     .optional()
     .isInt({ min: 0, max: Number.MAX_SAFE_INTEGER })
     .withMessage(
-      "Sale price must be 0 or greater",
+      "يجب أن يكون سعر البيع 0 أو أكبر",
     )
     .toInt(),
 
-  body("isActive").custom(value => { if (value !== undefined) throw new Error("Use archive or restore to change product status"); return true; }),
+  body("isActive").custom(value => { if (value !== undefined) throw new Error("استخدم الأرشفة أو الاستعادة لتغيير حالة المنتج"); return true; }),
 
   handleValidationErrors,
 ];
@@ -218,7 +218,7 @@ const updateProductValidation = [
 const productIdValidation = [
   param("id")
     .isMongoId()
-    .withMessage("Invalid product id"),
+    .withMessage("معرّف المنتج غير صالح"),
 
   handleValidationErrors,
 ];
@@ -228,11 +228,11 @@ const productIdValidation = [
 const productImageValidation = [
   param("id")
     .isMongoId()
-    .withMessage("Invalid product id"),
+    .withMessage("معرّف المنتج غير صالح"),
 
   param("imageId")
     .isMongoId()
-    .withMessage("Invalid product image id"),
+    .withMessage("معرّف صورة المنتج غير صالح"),
 
   handleValidationErrors,
 ];
@@ -247,7 +247,7 @@ const getProductsValidation = [
       max: 1000000,
     })
     .withMessage(
-      "Page must be a positive integer",
+      "يجب أن يكون رقم الصفحة عددًا صحيحًا موجبًا",
     )
     .toInt(),
 
@@ -258,7 +258,7 @@ const getProductsValidation = [
       max: 100,
     })
     .withMessage(
-      "Limit must be between 1 and 100",
+      "يجب أن يكون الحد بين 1 و100",
     )
     .toInt(),
 
@@ -266,21 +266,21 @@ const getProductsValidation = [
     .optional()
     .isString()
     .withMessage(
-      "Search must be a string",
+      "يجب أن يكون البحث نصًا",
     )
     .trim().isLength({ max: 150 }),
 
   query("brand")
     .optional()
     .isString()
-    .withMessage("Brand must be a string")
+    .withMessage("يجب أن تكون العلامة التجارية نصًا")
     .trim().isLength({ max: 150 }),
 
   query("category")
     .optional()
     .isString()
     .withMessage(
-      "Category must be a string",
+      "يجب أن تكون الفئة نصًا",
     )
     .trim().isLength({ max: 150 }),
 
@@ -288,7 +288,7 @@ const getProductsValidation = [
     .optional()
     .isBoolean()
     .withMessage(
-      "isActive must be true or false",
+      "يجب أن تكون قيمة isActive إما true أو false",
     )
     .toBoolean(),
 

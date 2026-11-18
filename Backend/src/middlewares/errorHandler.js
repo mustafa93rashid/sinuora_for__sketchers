@@ -11,19 +11,19 @@ const errorHandler = (err, req, res, next) => {
   // ==================== Multer Errors ====================
 
   if (err instanceof multer.MulterError) {
-    let message = "Upload error";
+    let message = "خطأ في الرفع";
 
     switch (err.code) {
       case "LIMIT_FILE_SIZE":
-        message = `File size must not exceed ${MAX_IMAGE_SIZE / (1024 * 1024)} MB`;
+        message = `يجب ألا يتجاوز حجم الملف ${MAX_IMAGE_SIZE / (1024 * 1024)} MB`;
         break;
 
       case "LIMIT_FILE_COUNT":
-        message = "Too many files uploaded";
+        message = "تم رفع عدد كبير جدًا من الملفات";
         break;
 
       case "LIMIT_UNEXPECTED_FILE":
-        message = "Unexpected file field";
+        message = "حقل ملف غير متوقع";
         break;
 
       default:
@@ -46,7 +46,7 @@ const errorHandler = (err, req, res, next) => {
   }
 
   if (err.name === "VersionError") {
-    return res.status(409).json({ success: false, message: "Resource changed; reload and retry" });
+    return res.status(409).json({ success: false, message: "تم تغيير المورد؛ أعد التحميل وحاول مرة أخرى" });
   }
 
   // ==================== Mongoose Validation Error ====================
@@ -63,7 +63,7 @@ const errorHandler = (err, req, res, next) => {
   if (err.name === "CastError") {
     return res.status(400).json({
       success: false,
-      message: "Invalid resource ID",
+      message: "معرّف المورد غير صالح",
     });
   }
 
@@ -74,7 +74,7 @@ const errorHandler = (err, req, res, next) => {
 
     return res.status(409).json({
       success: false,
-      message: `${field} already exists`,
+      message: `${field} موجود مسبقًا`,
     });
   }
 
@@ -84,7 +84,7 @@ const errorHandler = (err, req, res, next) => {
 
   return res.status(500).json({
     success: false,
-    message: "Internal Server Error",
+    message: "خطأ داخلي في الخادم",
     ...(process.env.NODE_ENV === "development" && {
       stack: err.stack,
     }),

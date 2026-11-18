@@ -23,18 +23,18 @@ const addStockValidation = [
   param("variantId")
     .isMongoId()
     .withMessage(
-      "Invalid product variant id",
+      "معرّف صنف المنتج غير صالح",
     ),
 
   body("quantity")
     .exists()
-    .withMessage("Quantity is required")
+    .withMessage("الكمية مطلوبة")
     .bail()
     .isInt({
       min: 1,
     })
     .withMessage(
-      "Quantity must be a positive integer",
+      "يجب أن تكون الكمية عددًا صحيحًا موجبًا",
     )
     .toInt(),
 
@@ -42,11 +42,11 @@ const addStockValidation = [
     .exists({
       checkFalsy: true,
     })
-    .withMessage("Reason is required")
+    .withMessage("السبب مطلوب")
     .bail()
     .isString()
     .withMessage(
-      "Reason must be a string",
+      "يجب أن يكون السبب نصًا",
     )
     .bail()
     .trim()
@@ -55,14 +55,14 @@ const addStockValidation = [
       max: 500,
     })
     .withMessage(
-      "Reason must be between 2 and 500 characters",
+      "يجب أن يتكون السبب من 2 إلى 500 حرف",
     ),
 
   body("note")
     .optional()
     .isString()
     .withMessage(
-      "Note must be a string",
+      "يجب أن تكون الملاحظة نصًا",
     )
     .bail()
     .trim()
@@ -70,7 +70,7 @@ const addStockValidation = [
       max: 1000,
     })
     .withMessage(
-      "Note cannot exceed 1000 characters",
+      "يجب ألا تتجاوز الملاحظة 1000 حرف",
     ),
 
   handleValidationErrors,
@@ -82,20 +82,20 @@ const adjustStockValidation = [
   param("variantId")
     .isMongoId()
     .withMessage(
-      "Invalid product variant id",
+      "معرّف صنف المنتج غير صالح",
     ),
 
   body("newQuantity")
     .exists()
     .withMessage(
-      "New quantity is required",
+      "الكمية الجديدة مطلوبة",
     )
     .bail()
     .isInt({
       min: 0,
     })
     .withMessage(
-      "New quantity must be 0 or greater",
+      "يجب أن تكون الكمية الجديدة 0 أو أكبر",
     )
     .toInt(),
 
@@ -103,11 +103,11 @@ const adjustStockValidation = [
     .exists({
       checkFalsy: true,
     })
-    .withMessage("Reason is required")
+    .withMessage("السبب مطلوب")
     .bail()
     .isString()
     .withMessage(
-      "Reason must be a string",
+      "يجب أن يكون السبب نصًا",
     )
     .bail()
     .trim()
@@ -116,14 +116,14 @@ const adjustStockValidation = [
       max: 500,
     })
     .withMessage(
-      "Reason must be between 2 and 500 characters",
+      "يجب أن يتكون السبب من 2 إلى 500 حرف",
     ),
 
   body("note")
     .optional()
     .isString()
     .withMessage(
-      "Note must be a string",
+      "يجب أن تكون الملاحظة نصًا",
     )
     .bail()
     .trim()
@@ -131,7 +131,7 @@ const adjustStockValidation = [
       max: 1000,
     })
     .withMessage(
-      "Note cannot exceed 1000 characters",
+      "يجب ألا تتجاوز الملاحظة 1000 حرف",
     ),
 
   handleValidationErrors,
@@ -143,7 +143,7 @@ const variantInventoryValidation = [
   param("variantId")
     .isMongoId()
     .withMessage(
-      "Invalid product variant id",
+      "معرّف صنف المنتج غير صالح",
     ),
 
   handleValidationErrors,
@@ -159,7 +159,7 @@ const getInventoryValidation = [
       max: 1000000,
     })
     .withMessage(
-      "Page must be a positive integer",
+      "يجب أن يكون رقم الصفحة عددًا صحيحًا موجبًا",
     )
     .toInt(),
 
@@ -170,7 +170,7 @@ const getInventoryValidation = [
       max: 100,
     })
     .withMessage(
-      "Limit must be between 1 and 100",
+      "يجب أن يكون الحد بين 1 و100",
     )
     .toInt(),
 
@@ -178,14 +178,14 @@ const getInventoryValidation = [
     .optional()
     .isMongoId()
     .withMessage(
-      "Invalid product id",
+      "معرّف المنتج غير صالح",
     ),
 
   query("color")
     .optional()
     .isString()
     .withMessage(
-      "Color must be a string",
+      "يجب أن يكون اللون نصًا",
     )
     .trim().isLength({ max: 150 }),
 
@@ -193,7 +193,7 @@ const getInventoryValidation = [
     .optional()
     .isFloat()
     .withMessage(
-      "Size must be a number",
+      "يجب أن يكون المقاس رقمًا",
     )
     .toFloat(),
 
@@ -201,7 +201,7 @@ const getInventoryValidation = [
     .optional()
     .isBoolean()
     .withMessage(
-      "isActive must be true or false",
+      "يجب أن تكون قيمة isActive إما true أو false",
     )
     .toBoolean(),
 
@@ -211,7 +211,7 @@ const getInventoryValidation = [
       min: 0,
     })
     .withMessage(
-      "Low stock must be 0 or greater",
+      "يجب أن تكون قيمة المخزون المنخفض 0 أو أكبر",
     )
     .toInt(),
 
@@ -228,7 +228,7 @@ const getInventoryTransactionsValidation = [
       max: 1000000,
     })
     .withMessage(
-      "Page must be a positive integer",
+      "يجب أن يكون رقم الصفحة عددًا صحيحًا موجبًا",
     )
     .toInt(),
 
@@ -239,7 +239,7 @@ const getInventoryTransactionsValidation = [
       max: 100,
     })
     .withMessage(
-      "Limit must be between 1 and 100",
+      "يجب أن يكون الحد بين 1 و100",
     )
     .toInt(),
 
@@ -247,7 +247,7 @@ const getInventoryTransactionsValidation = [
     .optional()
     .isMongoId()
     .withMessage(
-      "Invalid product variant id",
+      "معرّف صنف المنتج غير صالح",
     ),
 
   query("type")
@@ -256,21 +256,21 @@ const getInventoryTransactionsValidation = [
       INVENTORY_TRANSACTION_TYPES,
     )
     .withMessage(
-      "Invalid inventory transaction type",
+      "نوع حركة المخزون غير صالح",
     ),
 
   query("order")
     .optional()
     .isMongoId()
     .withMessage(
-      "Invalid order id",
+      "معرّف الطلب غير صالح",
     ),
 
   query("performedBy")
     .optional()
     .isMongoId()
     .withMessage(
-      "Invalid user id",
+      "معرّف المستخدم غير صالح",
     ),
 
   handleValidationErrors,
@@ -282,7 +282,7 @@ const getVariantTransactionsValidation = [
   param("variantId")
     .isMongoId()
     .withMessage(
-      "Invalid product variant id",
+      "معرّف صنف المنتج غير صالح",
     ),
 
   query("page")
@@ -292,7 +292,7 @@ const getVariantTransactionsValidation = [
       max: 1000000,
     })
     .withMessage(
-      "Page must be a positive integer",
+      "يجب أن يكون رقم الصفحة عددًا صحيحًا موجبًا",
     )
     .toInt(),
 
@@ -303,7 +303,7 @@ const getVariantTransactionsValidation = [
       max: 100,
     })
     .withMessage(
-      "Limit must be between 1 and 100",
+      "يجب أن يكون الحد بين 1 و100",
     )
     .toInt(),
 

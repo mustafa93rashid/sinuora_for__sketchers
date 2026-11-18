@@ -9,7 +9,7 @@ const validate = (req, res, next) => {
   if (!validationErrors.isEmpty()) {
     return res.status(400).json({
       success: false,
-      message: "Validation failed",
+      message: "فشل التحقق من صحة البيانات",
       errors: validationErrors.array().map((error) => ({
         field: error.path,
         message: error.msg,

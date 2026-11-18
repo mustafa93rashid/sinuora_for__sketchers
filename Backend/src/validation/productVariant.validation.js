@@ -11,17 +11,17 @@ const handleValidationErrors = require("../middlewares/validate");
 const createProductVariantValidation = [
   body("product")
     .exists({ checkFalsy: true })
-    .withMessage("Product is required")
+    .withMessage("المنتج مطلوب")
     .bail()
     .isMongoId()
-    .withMessage("Invalid product id"),
+    .withMessage("معرّف المنتج غير صالح"),
 
   body("color")
     .exists({ checkFalsy: true })
-    .withMessage("Color is required")
+    .withMessage("اللون مطلوب")
     .bail()
     .isString()
-    .withMessage("Color must be a string")
+    .withMessage("يجب أن يكون اللون نصًا")
     .bail()
     .trim()
     .isLength({
@@ -29,21 +29,21 @@ const createProductVariantValidation = [
       max: 50,
     })
     .withMessage(
-      "Color cannot exceed 50 characters",
+      "يجب ألا يتجاوز اللون 50 حرفًا",
     ),
 
   body("size")
     .exists()
-    .withMessage("Size is required")
+    .withMessage("المقاس مطلوب")
     .bail()
     .isFloat()
-    .withMessage("Size must be a number")
+    .withMessage("يجب أن يكون المقاس رقمًا")
     .bail()
     .toFloat()
     .custom((value) => {
       if (!PRODUCT_SIZES.includes(value)) {
         throw new Error(
-          "Invalid product size",
+          "مقاس المنتج غير صالح",
         );
       }
 
@@ -53,7 +53,7 @@ const createProductVariantValidation = [
   body("sku")
     .optional()
     .isString()
-    .withMessage("SKU must be a string")
+    .withMessage("يجب أن يكون رمز الصنف (SKU) نصًا")
     .bail()
     .trim()
     .isLength({
@@ -61,7 +61,7 @@ const createProductVariantValidation = [
       max: 100,
     })
     .withMessage(
-      "SKU must be between 1 and 100 characters",
+      "يجب أن يتكون رمز الصنف (SKU) من 1 إلى 100 حرف",
     )
     .toUpperCase(),
 
@@ -73,34 +73,34 @@ const createProductVariantValidation = [
 const updateProductVariantValidation = [
   param("id")
     .isMongoId()
-    .withMessage("Invalid product variant id"),
+    .withMessage("معرّف صنف المنتج غير صالح"),
 
   body("color")
     .optional()
     .isString()
-    .withMessage("Color must be a string")
+    .withMessage("يجب أن يكون اللون نصًا")
     .bail()
     .trim()
     .notEmpty()
-    .withMessage("Color cannot be empty")
+    .withMessage("اللون لا يمكن أن يكون فارغًا")
     .bail()
     .isLength({
       max: 50,
     })
     .withMessage(
-      "Color cannot exceed 50 characters",
+      "يجب ألا يتجاوز اللون 50 حرفًا",
     ),
 
   body("size")
     .optional()
     .isFloat()
-    .withMessage("Size must be a number")
+    .withMessage("يجب أن يكون المقاس رقمًا")
     .bail()
     .toFloat()
     .custom((value) => {
       if (!PRODUCT_SIZES.includes(value)) {
         throw new Error(
-          "Invalid product size",
+          "مقاس المنتج غير صالح",
         );
       }
 
@@ -110,7 +110,7 @@ const updateProductVariantValidation = [
   body("sku")
     .optional()
     .isString()
-    .withMessage("SKU must be a string")
+    .withMessage("يجب أن يكون رمز الصنف (SKU) نصًا")
     .bail()
     .trim()
     .isLength({
@@ -118,7 +118,7 @@ const updateProductVariantValidation = [
       max: 100,
     })
     .withMessage(
-      "SKU must be between 1 and 100 characters",
+      "يجب أن يتكون رمز الصنف (SKU) من 1 إلى 100 حرف",
     )
     .toUpperCase(),
 
@@ -130,7 +130,7 @@ const updateProductVariantValidation = [
 const productVariantIdValidation = [
   param("id")
     .isMongoId()
-    .withMessage("Invalid product variant id"),
+    .withMessage("معرّف صنف المنتج غير صالح"),
 
   handleValidationErrors,
 ];
@@ -140,7 +140,7 @@ const productVariantIdValidation = [
 const productIdValidation = [
   param("productId")
     .isMongoId()
-    .withMessage("Invalid product id"),
+    .withMessage("معرّف المنتج غير صالح"),
 
   handleValidationErrors,
 ];
@@ -155,7 +155,7 @@ const getProductVariantsValidation = [
       max: 1000000,
     })
     .withMessage(
-      "Page must be a positive integer",
+      "يجب أن يكون رقم الصفحة عددًا صحيحًا موجبًا",
     )
     .toInt(),
 
@@ -166,31 +166,31 @@ const getProductVariantsValidation = [
       max: 100,
     })
     .withMessage(
-      "Limit must be between 1 and 100",
+      "يجب أن يكون الحد بين 1 و100",
     )
     .toInt(),
 
   query("product")
     .optional()
     .isMongoId()
-    .withMessage("Invalid product id"),
+    .withMessage("معرّف المنتج غير صالح"),
 
   query("color")
     .optional()
     .isString()
-    .withMessage("Color must be a string")
+    .withMessage("يجب أن يكون اللون نصًا")
     .trim().isLength({ max: 150 }),
 
   query("size")
     .optional()
     .isFloat()
-    .withMessage("Size must be a number")
+    .withMessage("يجب أن يكون المقاس رقمًا")
     .bail()
     .toFloat()
     .custom((value) => {
       if (!PRODUCT_SIZES.includes(value)) {
         throw new Error(
-          "Invalid product size",
+          "مقاس المنتج غير صالح",
         );
       }
 
@@ -201,7 +201,7 @@ const getProductVariantsValidation = [
     .optional()
     .isBoolean()
     .withMessage(
-      "isActive must be true or false",
+      "يجب أن تكون قيمة isActive إما true أو false",
     )
     .toBoolean(),
 

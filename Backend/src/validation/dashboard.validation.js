@@ -9,7 +9,7 @@ const validate = (req, res, next) => {
   if (!errors.isEmpty()) {
     return res.status(400).json({
       success: false,
-      message: "Validation failed",
+      message: "فشل التحقق من صحة البيانات",
       errors: errors.array(),
     });
   }
@@ -39,13 +39,13 @@ const dashboardOverviewValidation = [
     .optional()
     .isString()
     .custom(isValidDate)
-    .withMessage("from must be a valid YYYY-MM-DD date"),
+    .withMessage("يجب أن يكون تاريخ البداية بصيغة صالحة YYYY-MM-DD"),
 
   query("to")
     .optional()
     .isString()
     .custom(isValidDate)
-    .withMessage("to must be a valid YYYY-MM-DD date"),
+    .withMessage("يجب أن يكون تاريخ النهاية بصيغة صالحة YYYY-MM-DD"),
 
   validate,
 ];
@@ -57,19 +57,19 @@ const salesChartsValidation = [
   query("days")
     .optional()
     .isIn(["7", "30"])
-    .withMessage("days must be 7 or 30"),
+    .withMessage("يجب أن تكون قيمة الأيام 7 أو 30"),
 
   query("from")
     .optional()
     .isString()
     .custom(isValidDate)
-    .withMessage("from must be a valid YYYY-MM-DD date"),
+    .withMessage("يجب أن يكون تاريخ البداية بصيغة صالحة YYYY-MM-DD"),
 
   query("to")
     .optional()
     .isString()
     .custom(isValidDate)
-    .withMessage("to must be a valid YYYY-MM-DD date"),
+    .withMessage("يجب أن يكون تاريخ النهاية بصيغة صالحة YYYY-MM-DD"),
 
   query()
     .custom((value) => {
@@ -77,12 +77,12 @@ const salesChartsValidation = [
       const hasTo = value.to !== undefined;
 
       if (hasFrom !== hasTo) {
-        throw new Error("Both from and to are required");
+        throw new Error("تاريخا البداية والنهاية مطلوبان معًا");
       }
 
       if (hasFrom && value.days !== undefined) {
         throw new Error(
-          "Use either days or from/to, not both"
+          "استخدم إما days أو from/to، وليس كليهما معًا"
         );
       }
 

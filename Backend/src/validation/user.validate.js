@@ -23,7 +23,7 @@ const updateProfileValidation = [
     .trim()
     .notEmpty()
     .withMessage(
-      "Full name cannot be empty",
+      "الاسم الكامل لا يمكن أن يكون فارغًا",
     )
     .bail()
     .isLength({
@@ -31,7 +31,7 @@ const updateProfileValidation = [
       max: 100,
     })
     .withMessage(
-      "Full name must be between 3 and 100 characters",
+      "يجب أن يتكون الاسم الكامل من 3 إلى 100 حرف",
     ),
 
   // Email is intentionally NOT editable through this endpoint — changing it
@@ -43,7 +43,7 @@ const updateProfileValidation = [
   body("email").custom((value) => {
     if (value !== undefined) {
       throw new Error(
-        "Email changes require verification. Use the email-change flow.",
+        "تغيير البريد الإلكتروني يتطلب تحققًا. استخدم مسار تغيير البريد الإلكتروني المخصص.",
       );
     }
 
@@ -55,15 +55,15 @@ const updateProfileValidation = [
     .trim()
     .notEmpty()
     .withMessage(
-      "Phone number cannot be empty",
+      "رقم الهاتف لا يمكن أن يكون فارغًا",
     )
     .bail()
     .matches(/^\+?[0-9]{7,15}$/)
     .withMessage(
-      "Please enter a valid phone number",
+      "يرجى إدخال رقم هاتف صالح",
     ),
 
-  body("department").custom(value => { if (value !== undefined) throw new Error("Department is not supported"); return true; }),
+  body("department").custom(value => { if (value !== undefined) throw new Error("حقل القسم غير مدعوم"); return true; }),
 
   body().custom(
     (value, { req }) => {
@@ -84,7 +84,7 @@ const updateProfileValidation = [
         !req.file
       ) {
         throw new Error(
-          "At least one profile field or image is required",
+          "مطلوب حقل أو صورة واحدة على الأقل من الملف الشخصي",
         );
       }
 
@@ -102,10 +102,10 @@ const requestEmailChangeValidation = [
   body("newEmail")
     .trim()
     .notEmpty()
-    .withMessage("New email is required")
+    .withMessage("البريد الإلكتروني الجديد مطلوب")
     .bail()
     .isEmail()
-    .withMessage("Please enter a valid email address")
+    .withMessage("يرجى إدخال عنوان بريد إلكتروني صالح")
     .normalizeEmail(),
 
   validate,
@@ -117,10 +117,10 @@ const verifyEmailChangeValidation = [
   body("verificationCode")
     .trim()
     .notEmpty()
-    .withMessage("Verification code is required")
+    .withMessage("رمز التحقق مطلوب")
     .bail()
     .matches(/^\d{6}$/)
-    .withMessage("Verification code must contain exactly 6 digits"),
+    .withMessage("يجب أن يتكون رمز التحقق من 6 أرقام بالضبط"),
 
   validate,
 ];
@@ -132,7 +132,7 @@ const createUserValidation = [
     .trim()
     .notEmpty()
     .withMessage(
-      "Full name is required",
+      "الاسم الكامل مطلوب",
     )
     .bail()
     .isLength({
@@ -140,19 +140,19 @@ const createUserValidation = [
       max: 100,
     })
     .withMessage(
-      "Full name must be between 3 and 100 characters",
+      "يجب أن يتكون الاسم الكامل من 3 إلى 100 حرف",
     ),
 
   body("email")
     .trim()
     .notEmpty()
     .withMessage(
-      "Email is required",
+      "البريد الإلكتروني مطلوب",
     )
     .bail()
     .isEmail()
     .withMessage(
-      "Please enter a valid email address",
+      "يرجى إدخال عنوان بريد إلكتروني صالح",
     )
     .normalizeEmail(),
 
@@ -160,12 +160,12 @@ const createUserValidation = [
     .trim()
     .notEmpty()
     .withMessage(
-      "Role is required",
+      "الدور مطلوب",
     )
     .bail()
     .isIn(allowedRoles)
     .withMessage(
-      `Role must be one of: ${allowedRoles.join(", ")}`,
+      `يجب أن يكون الدور أحد القيم التالية: ${allowedRoles.join(", ")}`,
     ),
 
   validate,
@@ -178,37 +178,37 @@ const activateAccountValidation = [
     .isString().bail().isHexadecimal().isLength({ min: 64, max: 64 })
     .trim()
     .notEmpty()
-    .withMessage("Activation token is required"),
+    .withMessage("رمز التفعيل مطلوب"),
 
   body("password")
     .notEmpty()
-    .withMessage("Password is required")
+    .withMessage("كلمة المرور مطلوبة")
     .bail()
     .isString()
-    .withMessage("Password must be a string")
+    .withMessage("يجب أن تكون كلمة المرور نصًا")
     .bail()
     .isLength({ min: 8, max: 128 })
-    .withMessage("Password must be between 8 and 128 characters")
+    .withMessage("يجب أن تتكون كلمة المرور من 8 إلى 128 حرفًا")
     .bail()
     .matches(/[a-z]/)
-    .withMessage("Password must contain at least one lowercase letter")
+    .withMessage("يجب أن تحتوي كلمة المرور على حرف صغير واحد على الأقل")
     .bail()
     .matches(/[A-Z]/)
-    .withMessage("Password must contain at least one uppercase letter")
+    .withMessage("يجب أن تحتوي كلمة المرور على حرف كبير واحد على الأقل")
     .bail()
     .matches(/\d/)
-    .withMessage("Password must contain at least one number")
+    .withMessage("يجب أن تحتوي كلمة المرور على رقم واحد على الأقل")
     .bail()
     .matches(/[@$!%*?&#^()_\-+=]/)
-    .withMessage("Password must contain at least one special character"),
+    .withMessage("يجب أن تحتوي كلمة المرور على رمز خاص واحد على الأقل"),
 
   body("confirmPassword")
     .notEmpty()
-    .withMessage("Password confirmation is required")
+    .withMessage("تأكيد كلمة المرور مطلوب")
     .bail()
     .custom((value, { req }) => {
       if (value !== req.body.password) {
-        throw new Error("Password confirmation does not match");
+        throw new Error("تأكيد كلمة المرور غير مطابق");
       }
 
       return true;
@@ -223,12 +223,12 @@ const userIdValidation = [
   param("id")
     .notEmpty()
     .withMessage(
-      "User ID is required",
+      "معرّف المستخدم مطلوب",
     )
     .bail()
     .isMongoId()
     .withMessage(
-      "Invalid user ID",
+      "معرّف المستخدم غير صالح",
     ),
 
   validate,
@@ -242,14 +242,14 @@ const updateUserStatusValidation = [
       checkNull: true,
     })
     .withMessage(
-      "Account status is required",
+      "حالة الحساب مطلوبة",
     )
     .bail()
     .isBoolean({
       strict: true,
     })
     .withMessage(
-      "Account status must be true or false",
+      "يجب أن تكون حالة الحساب true أو false",
     )
     .toBoolean(),
 
@@ -263,12 +263,12 @@ const updateUserRoleValidation = [
     .trim()
     .notEmpty()
     .withMessage(
-      "Role is required",
+      "الدور مطلوب",
     )
     .bail()
     .isIn(allowedRoles)
     .withMessage(
-      `Role must be one of: ${allowedRoles.join(", ")}`,
+      `يجب أن يكون الدور أحد القيم التالية: ${allowedRoles.join(", ")}`,
     ),
 
   validate,
@@ -282,7 +282,7 @@ const getUsersValidation = [
   query("search").optional().isString().bail().trim().isLength({ max: 150 }),
   query("role").optional().isIn(allowedRoles),
   query("isActive").optional().isBoolean().toBoolean(),
-  query("department").custom(value => { if (value !== undefined) throw new Error("Department is not supported"); return true; }),
+  query("department").custom(value => { if (value !== undefined) throw new Error("حقل القسم غير مدعوم"); return true; }),
   validate,
 ];
 
