@@ -1,5 +1,6 @@
 const badgeStyles: Record<string, string> = {
   New: "badge-new text-[#427cad] bg-[#edf4fb]",
+  Scheduled: "badge-scheduled text-[#7c4dab] bg-[#f3eafc]",
   Preparing: "badge-preparing text-[#af8131] bg-[#fff6e3]",
   "Pending activation": "badge-pending-activation text-[#af8131] bg-[#fff6e3]",
   Prepared: "badge-prepared text-[#288475] bg-[#eaf6f0]",
@@ -11,6 +12,38 @@ const badgeStyles: Record<string, string> = {
   Cancelled: "badge-cancelled text-[#ac5a58] bg-[#fceeed]",
   Inactive: "badge-inactive text-[#ac5a58] bg-[#fceeed]",
 };
+// Arabic display labels for enum/status values rendered inside Badge.
+// Keyed by the exact English value callers pass as children (order
+// status, isActive/isAccountActivated derived strings, or an inventory
+// movement type with its underscores already replaced by spaces) so
+// badgeStyles' lookup above - and any backend contract relying on the
+// underlying value - is untouched; only the rendered text is translated.
+const badgeLabels: Record<string, string> = {
+  New: "جديد",
+  Scheduled: "مجدول",
+  Preparing: "قيد التجهيز",
+  Prepared: "مجهّز",
+  "Out For Delivery": "مشحون",
+  Delivered: "تم التسليم",
+  Returned: "مرتجع",
+  "Partially Returned": "مرتجع جزئيًا",
+  Cancelled: "ملغى",
+  Active: "نشط",
+  Inactive: "غير نشط",
+  Archived: "مؤرشف",
+  "Pending activation": "قيد التفعيل",
+  IN: "إدخال مخزون",
+  RESERVE: "حجز",
+  "RELEASE RESERVE": "إلغاء الحجز",
+  SALE: "بيع",
+  RETURN: "إرجاع",
+  "QUARANTINE RETURN": "مرتجع محجور",
+  ADJUSTMENT: "تسوية",
+};
+// Arabic label for any enum/status value rendered as plain text outside
+// a Badge (tabs, <select> options, timeline entries). Falls back to the
+// raw value for codes with no translation (e.g. free-text reasons).
+export const enumLabel = (value: string) => badgeLabels[value] ?? value;
 import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Slot } from "@radix-ui/react-slot";
@@ -65,19 +98,20 @@ export function Button({
   );
 }
 export function Badge({ children }: { children: ReactNode }) {
+  const key = String(children);
   return (
     <span
       className={cn(
         "badge inline-flex items-center gap-[6px] rounded-[5px] [padding:5px_8px] bg-[#eef2f3] text-[#65777a] text-[10px] font-semibold whitespace-nowrap [&::before]:[content:''] [&::before]:w-[5px] [&::before]:h-[5px] [&::before]:rounded-full [&::before]:[background:currentColor]",
-        badgeStyles[String(children)] || "",
+        badgeStyles[key] || "",
       )}
     >
-      {children}
+      {badgeLabels[key] ?? children}
     </span>
   );
 }
 export function PageTitle({
-  eyebrow = "WORKSPACE",
+  eyebrow = "مساحة العمل",
   title,
   description,
   action,
@@ -137,7 +171,7 @@ export function Loading() {
   return (
     <StateBlock role="status">
       <LoaderCircle className={"spin animate-spin"} />
-      <p>Loading your workspace…</p>
+      <p>جارٍ تحميل مساحة العمل…</p>
     </StateBlock>
   );
 }
@@ -151,7 +185,7 @@ export function ErrorBox({
   return (
     <div
       className={
-        "error flex gap-[10px] items-center bg-[#fff2f0] [border:1px_solid_#f4dcd8] text-[#a24b43] [padding:14px] rounded-[8px] text-[12px] leading-[1.6] [margin:12px_0] [overflow-wrap:anywhere] [&_span]:flex-1 max-[768px]:text-[11px] max-[768px]:flex-wrap max-[768px]:[&>.btn]:ml-auto"
+        "error flex gap-[10px] items-center bg-[#fff2f0] [border:1px_solid_#f4dcd8] text-[#a24b43] [padding:14px] rounded-[8px] text-[12px] leading-[1.6] [margin:12px_0] [overflow-wrap:anywhere] [&_span]:flex-1 max-[768px]:text-[11px] max-[768px]:flex-wrap max-[768px]:[&>.btn]:ms-auto"
       }
       role="alert"
     >
@@ -159,15 +193,15 @@ export function ErrorBox({
       <span>{error instanceof Error ? error.message : String(error)}</span>
       {retry && (
         <Button variant="ghost" onClick={retry}>
-          Try again
+          إعادة المحاولة
         </Button>
       )}
     </div>
   );
 }
 export function Empty({
-  title = "Nothing here yet",
-  description = "Records will appear here when they are added.",
+  title = "لا توجد عناصر بعد",
+  description = "ستظهر السجلات هنا عند إضافتها.",
   action,
 }: {
   title?: string;
@@ -200,25 +234,24 @@ export function Pager({
       }
     >
       <span>
-        {pagination?.total ?? 0} records · Page {page}{" "}
-        of {pages}
+        {pagination?.total ?? 0} سجل · صفحة {page} من {pages}
       </span>
       <div>
         <Button
           variant="secondary"
           disabled={page <= 1}
           onClick={() => onChange(page - 1)}
-          aria-label="Previous page"
+          aria-label="الصفحة السابقة"
         >
-          <ArrowLeft size={15} />
+          <ArrowRight size={15} />
         </Button>
         <Button
           variant="secondary"
           disabled={page >= pages}
           onClick={() => onChange(page + 1)}
-          aria-label="Next page"
+          aria-label="الصفحة التالية"
         >
-          <ArrowRight size={15} />
+          <ArrowLeft size={15} />
         </Button>
       </div>
     </div>
@@ -247,20 +280,20 @@ export function Modal({
         />
         <Dialog.Content
           className={
-            "dialog-content fixed top-[50%] left-[50%] [transform:translate(-50%,_-50%)] bg-white w-[min(540px,_calc(100%_-_32px))] max-h-[88dvh] overflow-auto [border:1px_solid_#e5ece9] rounded-[15px] [padding:30px] z-[101] [box-shadow:0_25px_90px_#16353033] [&>h2]:text-[23px] [&>h2]:[margin:0_32px_10px_0] [&>.muted]:text-[12px] [&>.muted]:mr-[15px] max-[768px]:[padding:25px_20px] max-[768px]:max-h-[88dvh] max-[768px]:[&>h2]:text-[21px]"
+            "dialog-content fixed top-[50%] left-[50%] [transform:translate(-50%,_-50%)] bg-white w-[min(540px,_calc(100%_-_32px))] max-h-[88dvh] overflow-auto [border:1px_solid_#e5ece9] rounded-[15px] [padding:30px] z-[101] [box-shadow:0_25px_90px_#16353033] [&>h2]:text-[23px] [&>h2]:mt-0 [&>h2]:me-[32px] [&>h2]:mb-[10px] [&>h2]:ms-0 [&>.muted]:text-[12px] [&>.muted]:me-[15px] max-[768px]:[padding:25px_20px] max-[768px]:max-h-[88dvh] max-[768px]:[&>h2]:text-[21px]"
           }
         >
           <Dialog.Title>{title}</Dialog.Title>
           <Dialog.Description
             className={"muted text-muted-foreground font-normal"}
           >
-            {description || "Review the information below before saving."}
+            {description || "راجع المعلومات أدناه قبل الحفظ."}
           </Dialog.Description>
           <Dialog.Close
             className={
-              "dialog-close absolute right-[18px] top-[18px] bg-[#f5f8f7] border-0 rounded-full [padding:8px] text-[#7a908d]"
+              "dialog-close absolute end-[18px] top-[18px] bg-[#f5f8f7] border-0 rounded-full [padding:8px] text-[#7a908d]"
             }
-            aria-label="Close dialog"
+            aria-label="إغلاق الحوار"
           >
             <X size={20} />
           </Dialog.Close>
@@ -283,16 +316,21 @@ export interface FieldSpec {
   hint?: string;
   disabled?: boolean;
   multiple?: boolean;
+  onChange?: (value: string) => void;
 }
 export function FieldsForm({
   fields,
   onSubmit,
-  submit = "Save changes",
+  submit = "حفظ التغييرات",
+  onCancel,
+  cancelLabel = "إلغاء",
   children,
 }: {
   fields: FieldSpec[];
   onSubmit: (data: FormData) => Promise<void>;
   submit?: string;
+  onCancel?: () => void;
+  cancelLabel?: string;
   children?: ReactNode;
 }) {
   const [busy, setBusy] = useState(false),
@@ -334,6 +372,9 @@ export function FieldsForm({
               defaultValue={f.value}
               required={f.required}
               disabled={f.disabled}
+              onChange={
+                f.onChange ? (e) => f.onChange!(e.target.value) : undefined
+              }
             >
               {f.options.map((o) => (
                 <option value={o.value} key={o.value}>
@@ -350,7 +391,11 @@ export function FieldsForm({
             />
           ) : (
             <input
-              dir={f.type === "number" ? "ltr" : "auto"}
+              dir={
+                ["number", "email", "tel", "url"].includes(f.type || "")
+                  ? "ltr"
+                  : "auto"
+              }
               name={f.name}
               type={f.type || "text"}
               defaultValue={f.type === "file" ? undefined : f.value}
@@ -366,6 +411,9 @@ export function FieldsForm({
                   : undefined
               }
               autoComplete={f.type === "password" ? "new-password" : undefined}
+              onChange={
+                f.onChange ? (e) => f.onChange!(e.target.value) : undefined
+              }
             />
           )}{" "}
           {f.hint && (
@@ -384,19 +432,42 @@ export function FieldsForm({
           }
           role="status"
         >
-          Saved successfully.
+          تم الحفظ بنجاح.
         </p>
       )}
-      <Button disabled={busy} type="submit">
-        {busy ? (
-          <>
-            <LoaderCircle size={16} className={"spin animate-spin"} />
-            Saving…
-          </>
-        ) : (
-          submit
-        )}
-      </Button>
+      {onCancel ? (
+        <div className={"flex gap-[10px] [&>.btn]:flex-1"}>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            {cancelLabel}
+          </Button>
+          <Button disabled={busy} type="submit">
+            {busy ? (
+              <>
+                <LoaderCircle size={16} className={"spin animate-spin"} />
+                جارٍ الحفظ…
+              </>
+            ) : (
+              submit
+            )}
+          </Button>
+        </div>
+      ) : (
+        <Button disabled={busy} type="submit">
+          {busy ? (
+            <>
+              <LoaderCircle size={16} className={"spin animate-spin"} />
+              جارٍ الحفظ…
+            </>
+          ) : (
+            submit
+          )}
+        </Button>
+      )}
     </form>
   );
 }
@@ -413,7 +484,7 @@ export function BarChart({
   return (
     <div
       role="img"
-      aria-label={`${valueLabel} by day: ${data
+      aria-label={`${valueLabel} حسب اليوم: ${data
         .map((d) => `${d.label} ${formatValue(d.value)}`)
         .join(", ")}`}
       className={
@@ -447,7 +518,10 @@ export function RankedList({
   const max = Math.max(1, ...rows.map((r) => r.value));
   if (!rows.length)
     return (
-      <Empty title={`No ${emptyLabel} yet`} description="Nothing sold in this period." />
+      <Empty
+        title={`لا توجد بيانات عن ${emptyLabel} حتى الآن`}
+        description="لم يُباع شيء خلال هذه الفترة."
+      />
     );
   return (
     <ul className={"ranked-list flex flex-col gap-[10px]"}>
@@ -457,9 +531,7 @@ export function RankedList({
           className={"flex items-center gap-[10px] text-[11px]"}
         >
           <span
-            className={
-              "w-[150px] shrink-0 truncate text-[#466a66] font-medium"
-            }
+            className={"w-[150px] shrink-0 truncate text-[#466a66] font-medium"}
             title={r.label}
           >
             {r.label}
@@ -475,9 +547,7 @@ export function RankedList({
             />
           </span>
           <span
-            className={
-              "w-[42px] text-right tabular-nums text-muted-foreground"
-            }
+            className={"w-[42px] text-right tabular-nums text-muted-foreground"}
           >
             {formatValue(r.value)}
           </span>

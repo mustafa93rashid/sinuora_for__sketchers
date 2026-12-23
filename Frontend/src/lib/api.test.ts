@@ -85,7 +85,7 @@ describe("backend integration", () => {
       "fetch",
       vi.fn().mockResolvedValue(new Response("<html>Vite</html>")),
     );
-    await expect(api("/orders")).rejects.toThrow("unexpected response");
+    await expect(api("/orders")).rejects.toThrow("استجابة غير متوقعة");
   });
   it("retains retry keys for the same payload and replaces them when input changes", () => {
     const key = requestKey();

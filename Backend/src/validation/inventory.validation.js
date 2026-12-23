@@ -197,6 +197,14 @@ const getInventoryValidation = [
     )
     .toFloat(),
 
+  query("sku")
+    .optional()
+    .isString()
+    .withMessage(
+      "يجب أن يكون رمز الصنف (SKU) نصًا",
+    )
+    .trim().isLength({ max: 100 }),
+
   query("isActive")
     .optional()
     .isBoolean()
@@ -214,6 +222,13 @@ const getInventoryValidation = [
       "يجب أن تكون قيمة المخزون المنخفض 0 أو أكبر",
     )
     .toInt(),
+
+  query("availability")
+    .optional()
+    .isIn(["available_now", "incoming", "available_now_and_incoming", "out_of_stock", "preorder", "overdue"])
+    .withMessage(
+      "قيمة فلتر التوفر غير صالحة",
+    ),
 
   handleValidationErrors,
 ];
@@ -245,10 +260,15 @@ const getInventoryTransactionsValidation = [
 
   query("variant")
     .optional()
-    .isMongoId()
-    .withMessage(
-      "معرّف صنف المنتج غير صالح",
-    ),
+    .custom((value) => {
+      const values = Array.isArray(value) ? value : [value];
+
+      if (!values.length || !values.every((v) => /^[0-9a-fA-F]{24}$/.test(v))) {
+        throw new Error("معرّف صنف المنتج غير صالح");
+      }
+
+      return true;
+    }),
 
   query("type")
     .optional()

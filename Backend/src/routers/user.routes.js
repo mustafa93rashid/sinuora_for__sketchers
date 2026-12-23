@@ -42,7 +42,9 @@ router.get("/", [auth, role(["superadmin", "manager"])], getUsersValidation, asy
 
 router.post("/", [auth, role(["superadmin"]), ...createUserValidation], asyncHandler(userController.createUser));
 
-
+// Must stay registered before "/:id" - otherwise that route's :id param
+// would greedily match the literal "team" segment first.
+router.get("/team", [auth, role(["superadmin", "manager", "saler"])], asyncHandler(userController.getTeamDirectory));
 
 router.get("/:id", [auth, role(["superadmin"]), ...userIdValidation], asyncHandler(userController.getUserById));
 

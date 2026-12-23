@@ -23,7 +23,7 @@ class PasswordService {
     try {
       return await argon2.hash(password, ARGON2_OPTIONS);
     } catch (error) {
-      throw new Error("Failed to hash password");
+      throw new Error("فشل تشفير كلمة المرور");
     }
   };
 
@@ -33,7 +33,7 @@ class PasswordService {
     try {
       return await argon2.verify(hashedPassword, password);
     } catch (error) {
-      throw new Error("Failed to verify password");
+      throw new Error("فشل التحقق من كلمة المرور");
     }
   };
 

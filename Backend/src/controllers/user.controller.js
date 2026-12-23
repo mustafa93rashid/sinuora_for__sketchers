@@ -24,13 +24,13 @@ class UserController {
     if (!user) {
       return res.status(404).json({
         success: false,
-        message: "User not found",
+        message: "المستخدم غير موجود",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Profile retrieved successfully",
+      message: "تم جلب الملف الشخصي بنجاح",
       data: user,
     });
   };
@@ -43,7 +43,7 @@ class UserController {
   // direct email writes to this endpoint.
   updateProfile = async (req, res) => {
     const user = await User.findOne({ _id: req.user._id, deletedAt: null });
-    if (!user) fail("User not found", 404);
+    if (!user) fail("المستخدم غير موجود", 404);
     if (req.body.fullName !== undefined) user.fullName = req.body.fullName;
     if (req.body.phone !== undefined) user.phone = req.body.phone;
     await user.validate();
@@ -58,22 +58,22 @@ class UserController {
   requestEmailChange = async (req, res) => {
     const normalizedEmail = req.body.newEmail.toLowerCase().trim();
     const user = await User.findOne({ _id: req.user._id, deletedAt: null, isActive: true }).select("+password");
-    if (!user || !await passwordService.compare(req.body.currentPassword, user.password)) fail("Current password is incorrect");
-    if (normalizedEmail === user.email) fail("New email must be different");
-    if (await User.exists({ email: normalizedEmail })) fail("Email already in use", 409);
+    if (!user || !await passwordService.compare(req.body.currentPassword, user.password)) fail("كلمة المرور الحالية غير صحيحة");
+    if (normalizedEmail === user.email) fail("يجب أن يكون البريد الإلكتروني الجديد مختلفًا");
+    if (await User.exists({ email: normalizedEmail })) fail("البريد الإلكتروني مستخدم مسبقًا", 409);
     const code = verificationCodeService.generateVerificationCode();
     const hash = verificationCodeService.hashVerificationCode(code);
     const updated = await User.updateOne({ _id: user._id, password: user.password, deletedAt: null, isActive: true, ...versionFilter(req.user.tokenVersion ?? 0) }, {
       $set: { pendingEmail: normalizedEmail, emailChangeCode: hash, emailChangeCodeExpires: new Date(Date.now() + 600000), emailChangeAttempts: 0 },
     });
-    if (!updated.matchedCount) fail("Session changed; sign in again", 401);
+    if (!updated.matchedCount) fail("تغيّرت الجلسة؛ يرجى تسجيل الدخول مرة أخرى", 401);
     try {
       await emailService.sendEmailChangeVerificationEmail({ to: normalizedEmail, fullName: user.fullName, verificationCode: code });
     } catch (error) {
       await User.updateOne({ _id: user._id, emailChangeCode: hash }, { $unset: { pendingEmail: 1, emailChangeCode: 1, emailChangeCodeExpires: 1, emailChangeAttempts: 1 } });
       throw error;
     }
-    return res.json({ success: true, message: "Verification code sent to the new email address" });
+    return res.json({ success: true, message: "تم إرسال رمز التحقق إلى البريد الإلكتروني الجديد" });
   };
 
   // ==================== Verify Email Change ====================
@@ -82,7 +82,7 @@ class UserController {
       _id: req.user._id, deletedAt: null, isActive: true, ...versionFilter(req.user.tokenVersion ?? 0),
       emailChangeCodeExpires: { $gt: new Date() }, emailChangeAttempts: { $lt: 5 },
     }, { $inc: { emailChangeAttempts: 1 } }, { returnDocument: "after" }).select("+pendingEmail +emailChangeCode");
-    if (!user?.pendingEmail || !user.emailChangeCode || !verificationCodeService.verifyVerificationCode(req.body.verificationCode, user.emailChangeCode)) fail("Invalid, expired or exhausted verification code");
+    if (!user?.pendingEmail || !user.emailChangeCode || !verificationCodeService.verifyVerificationCode(req.body.verificationCode, user.emailChangeCode)) fail("رمز التحقق غير صالح أو منتهي الصلاحية أو تم استنفاد محاولاته");
     const runTransaction = require("../helpers/transaction.helper");
     const { queueSecurityEmail } = require("../services/maintenance.service");
     await runTransaction(async session => {
@@ -90,18 +90,18 @@ class UserController {
         _id: user._id, deletedAt: null, isActive: true, ...versionFilter(user.tokenVersion ?? 0),
         emailChangeCode: user.emailChangeCode, pendingEmail: user.pendingEmail, emailChangeCodeExpires: { $gt: new Date() },
       }, { $set: { email: user.pendingEmail }, $inc: { tokenVersion: 1, __v: 1 }, $unset: sensitiveUnset }, { session, runValidators: true });
-      if (!result.matchedCount) fail("Verification code already consumed or expired", 409);
-      await queueSecurityEmail({ to: user.email, subject: "Your account email was changed", text: "Your account email address was changed. If you did not authorize this, contact your administrator immediately." }, session);
+      if (!result.matchedCount) fail("تم استخدام رمز التحقق مسبقًا أو انتهت صلاحيته", 409);
+      await queueSecurityEmail({ to: user.email, subject: "تم تغيير بريد حسابك الإلكتروني", text: "تم تغيير عنوان البريد الإلكتروني لحسابك. إذا لم تقم بتفويض هذا الإجراء، تواصل مع المسؤول فورًا." }, session);
     });
     disconnectUser(user._id);
     cookiesService.clearTokens(res);
-    return res.json({ success: true, message: "Email updated. Please sign in again." });
+    return res.json({ success: true, message: "تم تحديث البريد الإلكتروني. يرجى تسجيل الدخول مرة أخرى." });
   };
 
   // ==================== Delete Profile Image ====================
   deleteProfileImage = async (req, res) => {
     const user = await User.findOne({ _id: req.user._id, deletedAt: null });
-    if (!user?.avatar?.publicId) fail("Profile image not found", 404);
+    if (!user?.avatar?.publicId) fail("صورة الملف الشخصي غير موجودة", 404);
     const oldImage = user.avatar.publicId;
     user.avatar = { url: null, publicId: null };
     await saveWithImages(user, [], [oldImage]);
@@ -177,6 +177,27 @@ class UserController {
     });
   };
 
+  // ==================== Get Team Directory ====================
+  // Minimal, intentionally narrow roster (name/role/avatar only - no
+  // email, no pagination, no search) for the Orders page's "created by"
+  // employee filter. Unlike getAllUsers (superadmin/manager-only user
+  // management), this is available to Sales Employees too - full order
+  // collaboration (section 5) needs them to pick any teammate to filter
+  // by, but that doesn't warrant exposing the full user-management
+  // endpoint's email/account-status fields to them.
+
+  getTeamDirectory = async (req, res) => {
+    const users = await User.find({ deletedAt: null })
+      .select("fullName role avatar")
+      .sort({ fullName: 1 });
+
+    return res.status(200).json({
+      success: true,
+      results: users.length,
+      data: users,
+    });
+  };
+
   // ==================== Get User By ID ====================
   getUserById = async (req, res) => {
     const user = await User.findById(req.params.id).select(
@@ -186,7 +207,7 @@ class UserController {
     if (!user) {
       return res.status(404).json({
         success: false,
-        message: "User not found",
+        message: "المستخدم غير موجود",
       });
     }
 
@@ -209,7 +230,7 @@ class UserController {
     if (existingUser) {
       return res.status(409).json({
         success: false,
-        message: "A user with this email address already exists",
+        message: "يوجد مستخدم مسجل بهذا البريد الإلكتروني",
       });
     }
 
@@ -257,7 +278,7 @@ class UserController {
 
     return res.status(201).json({
       success: true,
-      message: "User created successfully. An activation email has been sent.",
+      message: "تم إنشاء المستخدم بنجاح. تم إرسال بريد التفعيل.",
       data: createdUser,
     });
   };
@@ -275,8 +296,8 @@ class UserController {
       $inc: { tokenVersion: 1, __v: 1 },
       $unset: { activationToken: 1, activationTokenExpires: 1, ...sensitiveUnset },
     }, { returnDocument: "after", runValidators: true });
-    if (!user) fail("Invalid or expired activation token");
-    return res.json({ success: true, message: "Account activated. Please sign in." });
+    if (!user) fail("رمز التفعيل غير صالح أو منتهي الصلاحية");
+    return res.json({ success: true, message: "تم تفعيل الحساب. يرجى تسجيل الدخول." });
   };
 
   // ==================== Update User Status ====================
@@ -294,7 +315,7 @@ class UserController {
   // ==================== Delete User ====================
   deleteUser = async (req, res) => {
     const user = await changeUser(req.user, req.params.id, { deletedAt: new Date(), isActive: false });
-    return res.json({ success: true, message: "User deactivated and retained for audit history", data: { id: user._id } });
+    return res.json({ success: true, message: "تم إلغاء تنشيط المستخدم والاحتفاظ به لسجل التدقيق", data: { id: user._id } });
   };
 }
 

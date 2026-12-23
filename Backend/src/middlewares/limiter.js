@@ -40,7 +40,7 @@ const createLimiter = ({
 const createGeneralApiLimiter = () => createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 300,
-  message: "Too many requests. Please slow down and try again shortly.",
+  message: "طلبات كثيرة جدًا. يرجى التمهل والمحاولة مرة أخرى بعد قليل.",
 });
 
 // ==================== Login Limiter ====================
@@ -49,7 +49,7 @@ const signinLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 10,
   skipSuccessfulRequests: true,
-  message: "Too many login attempts. Please try again after 15 minutes.",
+  message: "محاولات تسجيل دخول كثيرة جدًا. يرجى المحاولة مرة أخرى بعد 15 دقيقة.",
 });
 
 // ==================== Password Change Request Limiter ====================
@@ -58,7 +58,7 @@ const passwordChangeRequestLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 5,
   message:
-    "Too many password change requests. Please try again after 15 minutes.",
+    "طلبات تغيير كلمة المرور كثيرة جدًا. يرجى المحاولة مرة أخرى بعد 15 دقيقة.",
 });
 
 // ==================== Password Change Verification Limiter ====================
@@ -66,7 +66,7 @@ const passwordChangeRequestLimiter = createLimiter({
 const passwordChangeVerifyLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 10,
-  message: "Too many verification attempts. Please try again after 15 minutes.",
+  message: "محاولات تحقق كثيرة جدًا. يرجى المحاولة مرة أخرى بعد 15 دقيقة.",
 });
 
 // ==================== Email Change Request Limiter ====================
@@ -74,7 +74,7 @@ const passwordChangeVerifyLimiter = createLimiter({
 const emailChangeRequestLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 5,
-  message: "Too many email change requests. Please try again after 15 minutes.",
+  message: "طلبات تغيير البريد الإلكتروني كثيرة جدًا. يرجى المحاولة مرة أخرى بعد 15 دقيقة.",
 });
 
 // ==================== Email Change Verification Limiter ====================
@@ -82,7 +82,7 @@ const emailChangeRequestLimiter = createLimiter({
 const emailChangeVerifyLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 10,
-  message: "Too many verification attempts. Please try again after 15 minutes.",
+  message: "محاولات تحقق كثيرة جدًا. يرجى المحاولة مرة أخرى بعد 15 دقيقة.",
 });
 
 // ==================== Forgot Password Limiter ====================
@@ -91,7 +91,7 @@ const forgotPasswordLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 5,
   message:
-    "Too many password reset requests. Please try again after 15 minutes.",
+    "طلبات إعادة تعيين كلمة المرور كثيرة جدًا. يرجى المحاولة مرة أخرى بعد 15 دقيقة.",
 });
 
 // ==================== Reset Password Limiter ====================
@@ -100,7 +100,7 @@ const resetPasswordLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 10,
   message:
-    "Too many password reset attempts. Please try again after 15 minutes.",
+    "محاولات إعادة تعيين كلمة المرور كثيرة جدًا. يرجى المحاولة مرة أخرى بعد 15 دقيقة.",
 });
 
 // ==================== Refresh Token Limiter ====================
@@ -108,10 +108,10 @@ const resetPasswordLimiter = createLimiter({
 const refreshTokenLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 100,
-  message: "Too many refresh token requests. Please try again later.",
+  message: "طلبات تحديث الرمز كثيرة جدًا. يرجى المحاولة مرة أخرى لاحقًا.",
 });
 
-const activationLimiter = createLimiter({ windowMs: 15 * 60 * 1000, limit: 10, message: "Too many activation attempts" });
+const activationLimiter = createLimiter({ windowMs: 15 * 60 * 1000, limit: 10, message: "محاولات تفعيل كثيرة جدًا" });
 
 module.exports = {
   activationLimiter,

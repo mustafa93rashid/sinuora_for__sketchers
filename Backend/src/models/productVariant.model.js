@@ -26,16 +26,28 @@ const productVariantSchema = new mongoose.Schema(
     },
 
     sku: {
+      // Always backend-generated (see sku.helper) - never accepted from a
+      // request body. No longer sparse: every variant must carry one, so a
+      // missing value is a real uniqueness violation, not a tolerated gap.
       type: String,
+      required: true,
       trim: true,
       uppercase: true,
       unique: true,
-      sparse: true,
       maxlength: 100,
     },
 
     identityLocked: { type: Boolean, default: false },
     quarantinedQuantity: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
+
+    // References a subdocument _id inside the parent Product's own `images`
+    // array (not a separate collection), so it is never populate()-able via
+    // Mongoose - consumers resolve the actual url from the already-populated
+    // `product.images` array themselves. Deliberately not a schema `ref`.
+    imageId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+    },
 
     stockQuantity: {
       type: Number,
@@ -60,6 +72,15 @@ const productVariantSchema = new mongoose.Schema(
   {
     timestamps: true,
     optimisticConcurrency: true,
+    // Mongoose's automatic index sync on connect would hit the exact same
+    // IndexOptionsConflict as the explicit createIndexes() call in
+    // config/startup.js whenever the live sku_1 index still predates this
+    // feature (sparse) - but as a background, unawaited job, which could
+    // crash the process via an unhandled rejection instead of the handled
+    // startup failure path. Index management for this model is entirely
+    // manual (startup.js's guarded loop, and the one-time migration in
+    // variantSku.migration.js) until that migration has run.
+    autoIndex: false,
     toJSON: {
       virtuals: true,
     },
@@ -85,7 +106,7 @@ productVariantSchema.virtual(
 productVariantSchema.pre("validate", function () {
   if (this.reservedQuantity > this.stockQuantity) {
     throw new Error(
-      "Reserved quantity cannot exceed stock quantity"
+      "لا يمكن أن تتجاوز الكمية المحجوزة كمية المخزون"
     );
   }
 });

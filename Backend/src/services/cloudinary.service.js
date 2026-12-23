@@ -5,7 +5,7 @@ const Job = require("../models/maintenanceJob.model");
 const { queueImageDeletion } = require("./maintenance.service");
 
 const uploadImage = async (file, folder = "sinuora") => {
-  if (!file?.buffer) throw Object.assign(new Error("Image file is required"), { statusCode: 400 });
+  if (!file?.buffer) throw Object.assign(new Error("ملف الصورة مطلوب"), { statusCode: 400 });
   // Persist a deterministic identity before contacting remote storage. Abandoned
   // uploads are recoverable even if the process exits before receiving a response.
   const publicId = `${folder}/${randomUUID()}`;
@@ -36,16 +36,21 @@ const uploadImages = async (files = [], folder = "sinuora/products") => {
     throw error;
   }
 };
-const saveWithImages = async (document, uploaded = [], removed = []) => {
+// onCommit lets a caller piggyback an extra atomic write (e.g. clearing
+// variant image references for a removed product image) onto the same
+// transaction as the document save, without this service knowing anything
+// about variants.
+const saveWithImages = async (document, uploaded = [], removed = [], onCommit) => {
   try {
     // Mongoose's transaction wrapper resets document save state on retry.
     await mongoose.connection.transaction(async session => {
       await document.save({ session });
       for (const image of uploaded) {
         const result = await Job.updateOne({ publicId: image.publicId, state: "staged" }, { $set: { state: "attached" } }, { session });
-        if (!result.matchedCount) throw Object.assign(new Error("Upload expired; upload the image again"), { statusCode: 409 });
+        if (!result.matchedCount) throw Object.assign(new Error("انتهت صلاحية الرفع؛ يرجى رفع الصورة مرة أخرى"), { statusCode: 409 });
       }
       for (const publicId of removed.filter(Boolean)) await queueImageDeletion(publicId, session);
+      if (onCommit) await onCommit(session);
     });
     document.$session(null);
     return document;

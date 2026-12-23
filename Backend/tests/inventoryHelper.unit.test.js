@@ -19,8 +19,8 @@ test("validateMovement rejects invalid variant/performer IDs", () => {
   assert.throws(() => helper.validateMovement("IN", { variantId: id, performedBy: "not-an-id", quantity: 1 }));
 });
 
-test("validateMovement requires order and orderItem for RESERVE/RELEASE_RESERVE/SALE but not for IN/ADJUSTMENT", () => {
-  for (const type of ["RESERVE", "RELEASE_RESERVE", "SALE"]) {
+test("validateMovement requires order and orderItem for RESERVE/RELEASE_RESERVE/SALE/SALE_REVERSAL but not for IN/ADJUSTMENT", () => {
+  for (const type of ["RESERVE", "RELEASE_RESERVE", "SALE", "SALE_REVERSAL"]) {
     assert.throws(() => helper.validateMovement(type, { variantId: id, performedBy: id, quantity: 1 }), { statusCode: 400 });
     assert.doesNotThrow(() => helper.validateMovement(type, { variantId: id, performedBy: id, quantity: 1, order: id, orderItem: id }));
   }
@@ -76,6 +76,13 @@ test("buildMovement's SALE requires both reserved and physical stock to cover th
   assert.deepEqual(update.$inc, { stockQuantity: -4, reservedQuantity: -4 });
 });
 
+test("buildMovement's SALE_REVERSAL increments both stock and reserved atomically (the exact inverse of SALE), guarding against overflow", () => {
+  const { filter, update } = helper.buildMovement("SALE_REVERSAL", { variantId: id, quantity: 4 });
+  assert.deepEqual(filter.stockQuantity, { $lte: Number.MAX_SAFE_INTEGER - 4 });
+  assert.deepEqual(filter.reservedQuantity, { $lte: Number.MAX_SAFE_INTEGER - 4 });
+  assert.deepEqual(update.$inc, { stockQuantity: 4, reservedQuantity: 4 });
+});
+
 test("buildMovement's ADJUSTMENT sets an absolute stock figure and refuses a no-op write", () => {
   const { filter, update } = helper.buildMovement("ADJUSTMENT", { variantId: id, newQuantity: 20 });
   assert.deepEqual(filter.stockQuantity, { $ne: 20 });
@@ -95,6 +102,7 @@ test("buildMovement always locks the variant's identity, regardless of movement 
     ["RESERVE", { quantity: 1 }],
     ["RELEASE_RESERVE", { quantity: 1 }],
     ["SALE", { quantity: 1 }],
+    ["SALE_REVERSAL", { quantity: 1 }],
     ["RETURN", { quantity: 1 }],
     ["ADJUSTMENT", { newQuantity: 0 }],
     ["QUARANTINE_RETURN", { quantity: 1 }],

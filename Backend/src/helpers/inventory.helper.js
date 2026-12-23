@@ -19,9 +19,9 @@ class InventoryHelper {
 
   // ==================== Validate Object ID ====================
 
-  validateId = (value, field = "Resource ID") => {
+  validateId = (value, field = "معرّف المورد") => {
     if (!mongoose.isValidObjectId(value)) {
-      this.fail(`Invalid ${field}`);
+      this.fail(`${field} غير صالح`);
     }
 
     return value;
@@ -34,7 +34,7 @@ class InventoryHelper {
       !Number.isSafeInteger(value) ||
       value < (allowZero ? 0 : 1)
     ) {
-      this.fail("Stock quantity must be a valid integer");
+      this.fail("يجب أن تكون كمية المخزون عددًا صحيحًا صالحًا");
     }
 
     return value;
@@ -48,13 +48,14 @@ class InventoryHelper {
       "RESERVE",
       "RELEASE_RESERVE",
       "SALE",
+      "SALE_REVERSAL",
       "RETURN",
       "QUARANTINE_RETURN",
       "ADJUSTMENT",
     ];
 
     if (!allowedTypes.includes(type)) {
-      this.fail("Unsupported stock movement");
+      this.fail("نوع حركة المخزون غير مدعوم");
     }
 
     if (
@@ -62,18 +63,26 @@ class InventoryHelper {
       typeof options !== "object" ||
       Array.isArray(options)
     ) {
-      this.fail("Invalid stock movement options");
+      this.fail("خيارات حركة المخزون غير صالحة");
     }
 
-    this.validateId(options.variantId, "variant ID");
-    this.validateId(options.performedBy, "user ID");
+    this.validateId(options.variantId, "معرّف الصنف");
+    this.validateId(options.performedBy, "معرّف المستخدم");
 
     if (options.order != null) {
-      this.validateId(options.order, "order ID");
+      this.validateId(options.order, "معرّف الطلب");
     }
 
     if (options.orderItem != null) {
-      this.validateId(options.orderItem, "order item ID");
+      this.validateId(options.orderItem, "معرّف عنصر الطلب");
+    }
+
+    if (options.incomingBatch != null) {
+      this.validateId(options.incomingBatch, "معرّف دفعة المخزون القادم");
+
+      if (type !== "IN") {
+        this.fail("لا يمكن ربط دفعة مخزون قادم إلا بحركة إضافة مخزون");
+      }
     }
 
     if (type === "ADJUSTMENT") {
@@ -87,7 +96,7 @@ class InventoryHelper {
       options.reason !== null &&
       typeof options.reason !== "string"
     ) {
-      this.fail("Invalid stock movement reason");
+      this.fail("سبب حركة المخزون غير صالح");
     }
 
     if (
@@ -95,14 +104,14 @@ class InventoryHelper {
       options.note !== null &&
       typeof options.note !== "string"
     ) {
-      this.fail("Invalid stock movement note");
+      this.fail("ملاحظة حركة المخزون غير صالحة");
     }
 
     if (
-      ["RESERVE", "RELEASE_RESERVE", "SALE"].includes(type) &&
+      ["RESERVE", "RELEASE_RESERVE", "SALE", "SALE_REVERSAL"].includes(type) &&
       (!options.order || !options.orderItem)
     ) {
-      this.fail("Order and order item are required");
+      this.fail("الطلب وعنصر الطلب مطلوبان");
     }
 
     return options;
@@ -111,7 +120,7 @@ class InventoryHelper {
   // ==================== Get Active Variant ====================
 
   getActiveVariant = async (variantId, session = null) => {
-    this.validateId(variantId, "variant ID");
+    this.validateId(variantId, "معرّف الصنف");
 
     const variant = await ProductVariant.findOne({
       _id: variantId,
@@ -119,7 +128,7 @@ class InventoryHelper {
     }).session(session);
 
     if (!variant) {
-      this.fail("Active product variant not found", 404);
+      this.fail("صنف المنتج النشط غير موجود", 404);
     }
 
     return variant;
@@ -240,6 +249,31 @@ class InventoryHelper {
       };
     }
 
+    // ==================== Reverse Sale ====================
+    // Inverse of SALE: a shipped-but-not-yet-delivered order being recalled
+    // to Prepared restores the exact quantity confirmed-sold at dispatch
+    // back onto both the physical and reserved counters, as if the SALE
+    // movement never happened. Never used to undo a delivery - a delivered
+    // order's stock stays out until an actual physical return comes back
+    // through RETURN/QUARANTINE_RETURN instead.
+
+    else if (type === "SALE_REVERSAL") {
+      filter.stockQuantity = {
+        $lte: Number.MAX_SAFE_INTEGER - quantity,
+      };
+
+      filter.reservedQuantity = {
+        $lte: Number.MAX_SAFE_INTEGER - quantity,
+      };
+
+      update = {
+        $inc: {
+          stockQuantity: quantity,
+          reservedQuantity: quantity,
+        },
+      };
+    }
+
     // ==================== Adjust Stock ====================
 
     else if (type === "ADJUSTMENT") {
@@ -277,6 +311,7 @@ class InventoryHelper {
       newQuantity,
       order = null,
       orderItem = null,
+      incomingBatch = null,
       reason,
       note,
       performedBy,
@@ -284,7 +319,7 @@ class InventoryHelper {
     } = options;
 
     const key = options.key == null ? null : input.key(options.key);
-    if (key && !["IN", "ADJUSTMENT"].includes(type)) this.fail("Idempotency key is only supported for manual stock operations");
+    if (key && !["IN", "ADJUSTMENT"].includes(type)) this.fail("مفتاح Idempotency-Key مدعوم فقط لعمليات المخزون اليدوية");
     const identity = { performedBy, variant: variantId, type, idempotencyKey: key };
     const hash = key ? crypto.createHash("sha256").update(JSON.stringify({ quantity: quantity ?? null, newQuantity: newQuantity ?? null, reason: reason ?? "", note: note ?? "" })).digest("hex") : null;
     if (key) {
@@ -295,7 +330,7 @@ class InventoryHelper {
       if (!key) return null;
       const movement = await InventoryTransaction.findOne(identity).session(activeSession);
       if (!movement) return null;
-      if (movement.idempotencyHash !== hash) this.fail("Idempotency key already used with different data", 409);
+      if (movement.idempotencyHash !== hash) this.fail("تم استخدام مفتاح Idempotency-Key نفسه مسبقًا ببيانات مختلفة", 409);
       return ProductVariant.findById(variantId).session(activeSession);
     };
     let result;
@@ -305,7 +340,7 @@ class InventoryHelper {
       if (existing) return existing;
       if (["IN", "RESERVE", "ADJUSTMENT"].includes(type)) {
         const variant = await ProductVariant.findById(variantId).session(activeSession);
-        if (!variant) this.fail("Product variant not found", 404);
+        if (!variant) this.fail("صنف المنتج غير موجود", 404);
         // ADJUSTMENT must still work after the parent product itself
         // was archived (which cascades its variants inactive too), so
         // staff can zero out a stranded stock figure without
@@ -333,7 +368,7 @@ class InventoryHelper {
 
       if (!before) {
         this.fail(
-          "Stock movement rejected: variant unavailable, insufficient stock, or unchanged quantity",
+          "تم رفض حركة المخزون: الصنف غير متاح، أو المخزون غير كافٍ، أو الكمية لم تتغيّر",
           409
         );
       }
@@ -345,7 +380,7 @@ class InventoryHelper {
       ).session(activeSession);
 
       if (!after) {
-        this.fail("Updated product variant not found", 409);
+        this.fail("صنف المنتج المحدَّث غير موجود", 409);
       }
 
       // ==================== Calculate Movement Quantity ====================
@@ -356,7 +391,7 @@ class InventoryHelper {
           : quantity;
 
       if (!Number.isSafeInteger(movementQuantity)) {
-        this.fail("Invalid inventory movement quantity");
+        this.fail("كمية حركة المخزون غير صالحة");
       }
 
       // ==================== Record Inventory Transaction ====================
@@ -378,6 +413,7 @@ class InventoryHelper {
 
           order,
           orderItem,
+          incomingBatch,
 
           reason,
           note,
@@ -424,6 +460,12 @@ class InventoryHelper {
 
   confirmSale = (options) => {
     return this.moveStock("SALE", options);
+  };
+
+  // ==================== Reverse Sale ====================
+
+  reverseSale = (options) => {
+    return this.moveStock("SALE_REVERSAL", options);
   };
 
   // ==================== Return Stock ====================

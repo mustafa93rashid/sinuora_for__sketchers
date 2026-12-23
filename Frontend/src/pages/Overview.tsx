@@ -12,17 +12,31 @@ import {
   Wallet,
   Undo2,
   Percent,
+  Clock,
+  AlertTriangle,
+  MapPinned,
+  Trophy,
+  Users,
 } from "lucide-react";
 import { api, query } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { available, admin, money } from "../lib/utils";
+import { available, admin, date, money } from "../lib/utils";
+import {
+  readStoredDateRange,
+  resolvePreset,
+  toChartSafeRange,
+  writeStoredDateRange,
+  type RangePreset,
+} from "../lib/dateRange";
 import type {
-  Order,
   Variant,
   Product,
   DashboardOverview,
   DashboardStatistics,
+  InventorySummary,
   SalesCharts,
+  GovernorateDistribution,
+  EmployeePerformance,
 } from "../lib/types";
 import {
   Button,
@@ -36,7 +50,9 @@ import {
   PANEL_HEADING_CLASS,
 } from "../components/ui";
 import { cn } from "../lib/utils";
-import { OrderTable } from "./Orders";
+import { DateRangePicker, type DateRangeValue } from "../components/DateRangePicker";
+import { IraqOrdersMap } from "../components/IraqOrdersMap";
+import { EmployeePerformanceGrid } from "../components/EmployeePerformance";
 const statusField: Record<string, keyof DashboardStatistics> = {
   New: "newOrders",
   Preparing: "preparingOrders",
@@ -46,49 +62,102 @@ const statusField: Record<string, keyof DashboardStatistics> = {
 export default function Overview() {
   const { user } = useAuth();
   const follow = user?.role === "follow-up";
-  const [days, setDays] = useState<7 | 30>(7);
+  // The single global date filter for the whole page (section 1) - every
+  // date-dependent query below reads from this one value. Restored from
+  // this user's own last-applied Overview selection (independent of
+  // whatever they last applied on the Orders page - see
+  // lib/dateRange.ts's per-page storage key), falling back to a sensible
+  // default on a first-ever visit. Current-state inventory queries
+  // (lowStock/low/inventorySummary below) deliberately never read this -
+  // they're live stock levels, not historical statistics.
+  //
+  // Only the applied *selection* (preset, plus real start/end for
+  // "custom") lives in state/storage - the actual bounds are re-resolved
+  // from it on every render via resolvePreset, exactly like Orders.tsx.
+  // Otherwise a relative preset like "today" would freeze at whatever
+  // instant it was applied/restored and go stale in a tab left open
+  // across midnight, instead of recalculating dynamically.
+  const overviewDefaultPreset: RangePreset = "last_30_days";
+  const [overviewSelection, setOverviewSelection] = useState<DateRangeValue>(
+    () =>
+      (user && readStoredDateRange("overview", user._id)) ?? {
+        preset: overviewDefaultPreset,
+        ...resolvePreset(overviewDefaultPreset),
+      },
+  );
+  const overviewRange: DateRangeValue = {
+    preset: overviewSelection.preset,
+    ...resolvePreset(overviewSelection.preset, overviewSelection),
+  };
+  function applyOverviewRange(next: DateRangeValue) {
+    setOverviewSelection(next);
+    if (user) writeStoredDateRange("overview", user._id, next);
+  }
   const cards = [
     {
-      label: follow ? "Ready to follow up" : "New orders",
+      label: follow ? "جاهز للمتابعة" : "طلبات جديدة",
       status: follow ? "Prepared" : "New",
       icon: ShoppingBag,
-      note: follow ? "Prepared and ready" : "Waiting to be prepared",
+      note: follow ? "مجهّز وجاهز" : "في انتظار التجهيز",
     },
     {
-      label: "In preparation",
+      label: "قيد التجهيز",
       status: "Preparing",
       icon: PackageCheck,
-      note: "Being packed with care",
+      note: "يتم تعبئته بعناية",
     },
     {
-      label: "Out for delivery",
+      label: "مشحون",
       status: "Out For Delivery",
       icon: Truck,
-      note: "On the way to customers",
+      note: "في الطريق إلى العملاء",
     },
     {
-      label: "Low stock variants",
+      label: "أصناف منخفضة المخزون",
       status: "stock",
       icon: Boxes,
-      note: "5 or fewer available",
+      note: "5 أو أقل من المتاح",
     },
   ].filter((c) => !follow || c.status !== "Preparing");
   // Reuses /dashboard/overview (built on the backend, previously had no
   // frontend consumer at all) instead of issuing one /orders?status=X&limit=1
   // request per status card, which duplicated the exact same counts the
-  // dashboard aggregation already computes in one call.
+  // dashboard aggregation already computes in one call. Synced to
+  // overviewRange (section 1: "All KPI cards" / "Orders statistics and
+  // status counts" / "Returned and cancelled orders" all come from here).
   const stats = useQuery({
-    queryKey: ["overview", user?.role],
-    queryFn: () => api<DashboardOverview>("/dashboard/overview"),
+    queryKey: ["overview", user?.role, overviewRange.start, overviewRange.end],
+    queryFn: () =>
+      api<DashboardOverview>(
+        `/dashboard/overview${query({ from: overviewRange.start ?? undefined, to: overviewRange.end ?? undefined })}`,
+      ),
   });
   const lowStock = useQuery({
     queryKey: ["inventory", "low", "count"],
     queryFn: () =>
-      api<{ variants: Variant[] }>("/inventory?lowStock=5&isActive=true&limit=1"),
+      api<{ variants: Variant[] }>(
+        "/inventory?lowStock=5&isActive=true&limit=1",
+      ),
   });
-  const orders = useQuery({
-    queryKey: ["orders", "recent"],
-    queryFn: () => api<{ orders: Order[] }>("/orders?limit=5"),
+  // Section 3 - synced to overviewRange, refetches automatically whenever
+  // it changes (query key includes the resolved Baghdad-day bounds, not
+  // just the preset, so editing a custom range's start/end also refetches).
+  const geo = useQuery({
+    queryKey: ["governorate-distribution", overviewRange.start, overviewRange.end],
+    queryFn: () =>
+      api<GovernorateDistribution>(
+        `/dashboard/governorate-distribution${query({ from: overviewRange.start ?? undefined, to: overviewRange.end ?? undefined })}`,
+      ),
+  });
+  // Admin-only (Backend returns data: null for any other role) - same
+  // overviewRange sync as the geographic section (section 4).
+  const employeePerf = useQuery({
+    queryKey: ["employee-performance", overviewRange.start, overviewRange.end],
+    queryFn: () =>
+      api<EmployeePerformance | null>(
+        `/dashboard/employee-performance${query({ from: overviewRange.start ?? undefined, to: overviewRange.end ?? undefined })}`,
+      ),
+    enabled: admin(user?.role),
   });
   const low = useQuery({
     queryKey: ["inventory", "low"],
@@ -97,30 +166,52 @@ export default function Overview() {
         "/inventory?lowStock=5&isActive=true&limit=4",
       ),
   });
-  const charts = useQuery({
-    queryKey: ["sales-charts", days],
-    queryFn: () => api<SalesCharts>(`/dashboard/sales-charts?days=${days}`),
+  // The daily chart needs one bar per day, which All Time can't provide -
+  // toChartSafeRange caps it to the same 366-day ceiling the Backend
+  // already enforces on every explicit range (see its own comment). Every
+  // other preset passes through unchanged, so the chart still tracks
+  // overviewRange exactly for "today"/"last_7_days"/custom/etc.
+  const chartRange = toChartSafeRange({
+    start: overviewRange.start,
+    end: overviewRange.end,
   });
+  const charts = useQuery({
+    queryKey: ["sales-charts", chartRange.start, chartRange.end],
+    queryFn: () =>
+      api<SalesCharts>(
+        `/dashboard/sales-charts${query({ from: chartRange.start ?? undefined, to: chartRange.end ?? undefined })}`,
+      ),
+  });
+  // Section 10/8 - product/inventory summary, extended with incoming
+  // figures kept strictly separate from physical stock and realized sales.
+  const inventorySummary = useQuery({
+    queryKey: ["inventory-summary"],
+    queryFn: () => api<{ summary: InventorySummary }>("/inventory/summary"),
+  });
+  const summary = inventorySummary.data?.data.summary;
   const statistics = stats.data?.data.statistics;
   return (
     <>
       <PageTitle
-        title={`A clear view of your day.`}
-        description={`Welcome back, ${user?.fullName.split(" ")[0]}. Here’s what needs your attention.`}
+        title={`نظرة واضحة على يومك.`}
+        description={`مرحبًا بعودتك، ${user?.fullName.split(" ")[0]}. إليك ما يحتاج انتباهك.`}
         action={
-          !follow && (
-            <Button asChild>
-              <Link to="/orders/new">
-                <Plus size={17} />
-                Create order
-              </Link>
-            </Button>
-          )
+          <div className={"flex items-center gap-[10px] flex-wrap justify-end"}>
+            <DateRangePicker value={overviewRange} onApply={applyOverviewRange} />
+            {!follow && (
+              <Button asChild>
+                <Link to="/orders/new">
+                  <Plus size={17} />
+                  إنشاء طلب
+                </Link>
+              </Button>
+            )}
+          </div>
         }
       />
       <section
         className={
-          "welcome-strip relative overflow-hidden flex items-center justify-between gap-[24px] [padding:27px_29px] bg-[#edf5f3] [border:1px_solid_#e1eeea] rounded-[12px] mb-[24px] [&_.eyebrow]:text-[8px] [&_.eyebrow]:block [&_.eyebrow]:mb-[9px] [&_h2]:text-[23px] [&_h2]:text-[#285857] [&_h2]:font-[550] [&_h2]:mb-[5px] [&_h2]:tracking-[-.6px] [&_p]:text-[11px] [&_p]:text-[#72918e] [&_p]:m-0 [&>a]:flex [&>a]:gap-[15px] [&>a]:items-center [&>a]:z-[1] [&>a]:text-[11px] [&>a]:text-primary [&>a]:font-semibold [&>a]:mr-[8px] min-[1600px]:[padding:32px] max-[768px]:[padding:23px_20px] max-[768px]:items-start max-[768px]:flex-col max-[768px]:gap-[15px] max-[768px]:mb-[18px] max-[768px]:[&_h2]:text-[21px] max-[768px]:[&_p]:text-[10px] max-[768px]:[&>a]:text-[10px]"
+          "welcome-strip relative overflow-hidden flex items-center justify-between gap-[24px] [padding:27px_29px] bg-[#edf5f3] [border:1px_solid_#e1eeea] rounded-[12px] mb-[24px] [&_.eyebrow]:text-[8px] [&_.eyebrow]:block [&_.eyebrow]:mb-[9px] [&_h2]:text-[23px] [&_h2]:text-[#285857] [&_h2]:font-[550] [&_h2]:mb-[5px] [&_h2]:tracking-[-.6px] [&_p]:text-[11px] [&_p]:text-[#72918e] [&_p]:m-0 [&>a]:flex [&>a]:gap-[15px] [&>a]:items-center [&>a]:z-[1] [&>a]:text-[11px] [&>a]:text-primary [&>a]:font-semibold [&>a]:ms-[8px] min-[1600px]:[padding:32px] max-[768px]:[padding:23px_20px] max-[768px]:items-start max-[768px]:flex-col max-[768px]:gap-[15px] max-[768px]:mb-[18px] max-[768px]:[&_h2]:text-[21px] max-[768px]:[&_p]:text-[10px] max-[768px]:[&>a]:text-[10px]"
         }
       >
         <div>
@@ -129,17 +220,17 @@ export default function Overview() {
               "eyebrow text-[10px] tracking-[1.8px] font-bold text-primary mb-[12px] max-[768px]:text-[9px]"
             }
           >
-            YOUR STORE, AT A GLANCE
+            متجرك في نظرة واحدة
           </span>
-          <h2>Keep every step moving.</h2>
-          <p>From the first order to the final delivery.</p>
+          <h2>حافظ على استمرار كل خطوة.</h2>
+          <p>من أول طلب إلى آخر عملية توصيل.</p>
         </div>
         <Link to="/orders">
-          Go to orders <ArrowUpRight size={20} />
+          انتقل إلى الطلبات <ArrowUpRight size={20} />
         </Link>
         <div
           className={
-            "strip-decoration absolute right-[110px] top-[-40px] text-[#dcece6] [transform:rotate(-17deg)] [&_svg]:w-[210px] [&_svg]:h-[210px] [&_svg]:[stroke-width:.5] max-[768px]:right-[-25px] max-[768px]:top-[15px] max-[768px]:opacity-[.6] max-[768px]:[&_svg]:w-[170px] max-[768px]:[&_svg]:h-[170px]"
+            "strip-decoration absolute end-[110px] top-[-40px] text-[#dcece6] [transform:rotate(-17deg)] [&_svg]:w-[210px] [&_svg]:h-[210px] [&_svg]:[stroke-width:.5] max-[768px]:end-[-25px] max-[768px]:top-[15px] max-[768px]:opacity-[.6] max-[768px]:[&_svg]:w-[170px] max-[768px]:[&_svg]:h-[170px]"
           }
           aria-hidden="true"
         >
@@ -161,10 +252,11 @@ export default function Overview() {
           }
         >
           {cards.map((c) => {
-            const pending = c.status === "stock" ? lowStock.isPending : stats.isPending;
+            const pending =
+              c.status === "stock" ? lowStock.isPending : stats.isPending;
             const value =
               c.status === "stock"
-                ? lowStock.data?.pagination?.total ?? 0
+                ? (lowStock.data?.pagination?.total ?? 0)
                 : (statistics?.[statusField[c.status]] ?? 0);
             return (
               <Link
@@ -208,25 +300,25 @@ export default function Overview() {
         >
           <div>
             <div className="lbl">
-              <span>Total orders</span>
+              <span>إجمالي الطلبات</span>
               <ShoppingBag size={18} />
             </div>
             <strong>{statistics.totalOrders}</strong>
-            <small>All time, your scope</small>
+            <small>ضمن الفترة المحددة ونطاقك</small>
           </div>
           {statistics.deliveredItemValue !== undefined && (
             <div>
               <div className="lbl">
-                <span>Confirmed sales</span>
+                <span>المبيعات المؤكدة</span>
                 <Wallet size={18} />
               </div>
               <strong>{money(statistics.deliveredItemValue)}</strong>
-              <small>Item value delivered, net of returns</small>
+              <small>قيمة العناصر المُسلَّمة، بعد خصم المرتجعات</small>
             </div>
           )}
           <div>
             <div className="lbl">
-              <span>Returns</span>
+              <span>المرتجعات</span>
               <Undo2 size={18} />
             </div>
             <strong>
@@ -234,50 +326,224 @@ export default function Overview() {
             </strong>
             <small>
               {statistics.returnedValue !== undefined
-                ? `${money(statistics.returnedValue)} item value`
-                : "Orders returned, full or partial"}
+                ? `قيمة العناصر ${money(statistics.returnedValue)}`
+                : "طلبات مرتجعة، كليًا أو جزئيًا"}
             </small>
           </div>
           <div>
             <div className="lbl">
-              <span>Return rate</span>
+              <span>نسبة الإرجاع</span>
               <Percent size={18} />
             </div>
             <strong>{statistics.returnRate}%</strong>
-            <small>Of all orders in scope</small>
+            <small>من إجمالي الطلبات ضمن النطاق</small>
           </div>
         </div>
       )}
-      <div
-        className={
-          "overview-grid grid [grid-template-columns:minmax(0,_2.12fr)_minmax(260px,_1fr)] gap-[23px] [&_.panel]:mb-0 min-[1600px]:[grid-template-columns:minmax(0,_2.4fr)_340px] min-[768px]:max-[1200px]:grid-cols-[1fr] max-[768px]:grid-cols-[1fr] max-[768px]:gap-[19px]"
-        }
-      >
+      {summary && (
         <section className={PANEL_CLASS}>
           <div className={PANEL_HEADING_CLASS}>
             <div>
-              <h2>Recent orders</h2>
+              <h2>
+                <Truck size={17} /> المخزون القادم والمخزون الفعلي
+              </h2>
               <p className={"muted text-muted-foreground font-normal"}>
-                The latest activity in your workspace.
+                مفصولة تمامًا عن المخزون الفعلي والإيرادات المحققة.
               </p>
             </div>
             <Link
               className={
                 "text-link text-primary font-semibold inline-flex items-center gap-[7px] [&:hover]:underline"
               }
-              to="/orders"
+              to="/inventory?availability=incoming"
             >
-              View all <ArrowRight size={15} />
+              عرض المخزون القادم <ArrowRight size={15} className="rotate-180" />
             </Link>
           </div>
-          {orders.isPending ? (
-            <Loading />
-          ) : orders.error ? (
-            <ErrorBox error={orders.error} />
-          ) : (
-            <OrderTable rows={orders.data.data.orders} compact />
+          <div
+            className={
+              "grid grid-cols-6 gap-[13px] [padding:0_23px_23px] min-[768px]:max-[1200px]:grid-cols-3 max-[768px]:grid-cols-2 [&>div]:[border:1px_solid_var(--border)] [&>div]:rounded-[9px] [&>div]:[padding:14px] [&_span]:text-[10px] [&_span]:text-[#748789] [&_span]:block [&_strong]:block [&_strong]:text-[17px] [&_strong]:font-semibold [&_strong]:text-[#234d4d] [&_strong]:mt-[6px]"
+            }
+          >
+            <div>
+              <span>إجمالي المخزون الحالي</span>
+              <strong>{summary.totalPhysicalStock}</strong>
+            </div>
+            <div>
+              <span>إجمالي المحجوز</span>
+              <strong>{summary.totalReservedPhysical}</strong>
+            </div>
+            <div>
+              <span>إجمالي المتاح</span>
+              <strong>{summary.totalAvailablePhysical}</strong>
+            </div>
+            <div>
+              <span>إجمالي قيد الوصول</span>
+              <strong className={"text-[#2f6fb0]"}>
+                {summary.totalIncomingStock}
+              </strong>
+            </div>
+            <div>
+              <span>إجمالي المحجوز مسبقاً</span>
+              <strong>{summary.totalPreReservedStock}</strong>
+            </div>
+            <div>
+              <span>المتاح للحجز المسبق</span>
+              <strong className={"text-[#2f6fb0]"}>
+                {summary.totalAvailableIncomingStock}
+              </strong>
+            </div>
+          </div>
+          <div
+            className={
+              "flex flex-wrap gap-[14px] [padding:0_23px_23px] text-[10.5px] text-[#51706e] [&>span]:flex [&>span]:items-center [&>span]:gap-[6px]"
+            }
+          >
+            <span>
+              <Clock size={13} /> أقرب موعد وصول:{" "}
+              {summary.nearestEstimatedArrivalDate
+                ? date(summary.nearestEstimatedArrivalDate)
+                : "لا توجد دفعات نشطة"}
+            </span>
+            <span className={summary.overdueIncomingBatches > 0 ? "text-[#af433a] font-semibold" : ""}>
+              {summary.overdueIncomingBatches > 0 && <AlertTriangle size={13} />}
+              الدفعات المتأخرة: {summary.overdueIncomingBatches} من{" "}
+              {summary.incomingBatchCount}
+            </span>
+          </div>
+          {summary.expectedIncomingCostValue !== undefined && (
+            <div
+              className={
+                "grid grid-cols-3 gap-[13px] [padding:0_23px_23px] max-[768px]:grid-cols-1 [&>div]:[border:1px_solid_var(--border)] [&>div]:rounded-[9px] [&>div]:[padding:14px] [&_span]:text-[10px] [&_span]:text-[#748789] [&_span]:block [&_strong]:block [&_strong]:text-[16px] [&_strong]:font-semibold [&_strong]:text-[#234d4d] [&_strong]:mt-[6px]"
+              }
+            >
+              <div>
+                <span>إجمالي تكلفة البضاعة القادمة</span>
+                <strong>{money(summary.expectedIncomingCostValue)}</strong>
+              </div>
+              <div>
+                <span>إجمالي قيمة بيع البضاعة القادمة</span>
+                <strong>{money(summary.expectedIncomingRetailValue)}</strong>
+              </div>
+              <div>
+                <span>الربح المتوقع للبضاعة القادمة</span>
+                <strong>{money(summary.expectedIncomingGrossProfit)}</strong>
+              </div>
+            </div>
           )}
         </section>
+      )}
+      <section className={PANEL_CLASS}>
+        <div className={PANEL_HEADING_CLASS}>
+          <div>
+            <h2>
+              <MapPinned size={17} /> التوزيع الجغرافي للطلبات
+            </h2>
+            <p className={"muted text-muted-foreground font-normal"}>
+              عدد الطلبات حسب المحافظة، ضمن النطاق الزمني المحدد أعلاه.
+            </p>
+          </div>
+        </div>
+        <div className={"[padding:0_23px_23px]"}>
+          {geo.error ? (
+            <ErrorBox error={geo.error} retry={() => void geo.refetch()} />
+          ) : geo.isPending ? (
+            <Loading />
+          ) : (
+            <div
+              className={
+                "geo-grid grid grid-cols-[minmax(0,_2fr)_minmax(220px,_1fr)] gap-[22px] max-[1200px]:grid-cols-1"
+              }
+            >
+              <IraqOrdersMap
+                governorates={geo.data.data.governorates}
+                dateRange={overviewRange}
+              />
+              <div
+                className={
+                  "geo-summary flex flex-col gap-[16px] [&_.stat-row]:flex [&_.stat-row]:items-center [&_.stat-row]:justify-between [&_.stat-row]:[border:1px_solid_var(--border)] [&_.stat-row]:rounded-[9px] [&_.stat-row]:[padding:11px_13px] [&_.stat-row_span]:text-[10.5px] [&_.stat-row_span]:text-[#748789] [&_.stat-row_strong]:text-[15px] [&_.stat-row_strong]:font-semibold [&_.stat-row_strong]:text-[#234d4d]"
+                }
+              >
+                {geo.data.data.totalOrders === 0 ? (
+                  <Empty
+                    title="لا توجد طلبات ضمن هذه الفترة"
+                    description="جرّب نطاقًا زمنيًا أوسع لرؤية التوزيع الجغرافي."
+                  />
+                ) : (
+                  <>
+                    <div className="stat-row">
+                      <span>إجمالي الطلبات</span>
+                      <strong>{geo.data.data.totalOrders}</strong>
+                    </div>
+                    <div className="stat-row">
+                      <span>المحافظات التي سجلت طلبات</span>
+                      <strong>{geo.data.data.governoratesWithOrders}</strong>
+                    </div>
+                    <div className="stat-row">
+                      <span>المحافظة الأكثر طلباً</span>
+                      <strong className={"text-[12px]"}>
+                        {geo.data.data.topGovernorate ?? "—"}
+                      </strong>
+                    </div>
+                    <div className="stat-row">
+                      <span>نسبة طلبات المحافظة الأكثر طلباً</span>
+                      <strong>{geo.data.data.topGovernoratePercentage}%</strong>
+                    </div>
+                  </>
+                )}
+                <div>
+                  <p
+                    className={
+                      "flex items-center gap-[6px] text-[11px] font-semibold text-[#466a66] mb-[10px]"
+                    }
+                  >
+                    <Trophy size={13} /> أعلى 5 محافظات
+                  </p>
+                  <RankedList
+                    rows={geo.data.data.governorates
+                      .slice(0, 5)
+                      .filter((g) => g.totalOrders > 0)
+                      .map((g) => ({ label: g.governorate, value: g.percentage }))}
+                    emptyLabel="المحافظات"
+                    formatValue={(v) => `${v}%`}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+      {admin(user?.role) && (
+        <section className={PANEL_CLASS}>
+          <div className={PANEL_HEADING_CLASS}>
+            <div>
+              <h2>
+                <Users size={17} /> أداء الموظفين
+              </h2>
+              <p className={"muted text-muted-foreground font-normal"}>
+                القطع المباعة والطلبات المسلّمة لكل موظف، ضمن نفس النطاق الزمني أعلاه.
+              </p>
+            </div>
+          </div>
+          <div className={"[padding:0_23px_23px]"}>
+            {employeePerf.error ? (
+              <ErrorBox
+                error={employeePerf.error}
+                retry={() => void employeePerf.refetch()}
+              />
+            ) : employeePerf.isPending ? (
+              <Loading />
+            ) : employeePerf.data.data ? (
+              <EmployeePerformanceGrid employees={employeePerf.data.data.employees} />
+            ) : null}
+          </div>
+        </section>
+      )}
+      <div
+        className={
+          "overview-grid grid grid-cols-1 gap-[23px] [&_.panel]:mb-0 max-[768px]:gap-[19px]"
+        }
+      >
         <section
           className={cn(
             PANEL_CLASS,
@@ -291,9 +557,9 @@ export default function Overview() {
                   "eyebrow text-[10px] tracking-[1.8px] font-bold text-primary mb-[12px] max-[768px]:text-[9px]"
                 }
               >
-                INVENTORY WATCH
+                مراقبة المخزون
               </p>
-              <h2>Running low</h2>
+              <h2>مخزون منخفض</h2>
             </div>
             <span
               className={
@@ -304,7 +570,7 @@ export default function Overview() {
             </span>
           </div>
           <p className={"muted text-muted-foreground font-normal"}>
-            A little attention goes a long way.
+            القليل من الانتباه يصنع فرقًا كبيرًا.
           </p>
           {low.isPending ? (
             <Loading />
@@ -331,7 +597,7 @@ export default function Overview() {
                   {(v.product as Product)?.name?.slice(0, 1) || "S"}
                 </span>
                 <div>
-                  <strong>{(v.product as Product)?.name || "Product"}</strong>
+                  <strong>{(v.product as Product)?.name || "منتج"}</strong>
                   <small>
                     {v.color} · EU {v.size}
                   </small>
@@ -341,19 +607,19 @@ export default function Overview() {
                     "stock-count text-[10px] text-[#af803c] bg-[#fbf4e8] [padding:4px_7px] rounded-[5px] whitespace-nowrap"
                   }
                 >
-                  {available(v)} left
+                  {available(v)} متبقٍّ
                 </span>
               </Link>
             ))
           ) : (
             <Empty
-              title="Stock looks healthy"
-              description="No active variants below this threshold."
+              title="المخزون في حالة جيدة"
+              description="لا توجد أصناف نشطة أقل من هذا الحد."
             />
           )}
           <Button variant="secondary" asChild className={"full-width w-full"}>
             <Link to="/inventory?lowStock=5">
-              Review inventory <ArrowRight size={16} />
+              مراجعة المخزون <ArrowRight size={16} className="rotate-180" />
             </Link>
           </Button>
         </section>
@@ -365,42 +631,31 @@ export default function Overview() {
           }
         >
           <div>
-            <h2>Sales trend</h2>
+            <h2>اتجاه المبيعات</h2>
             <p className={"muted text-muted-foreground font-normal"}>
-              Units delivered, by day.
+              الوحدات المُسلَّمة، حسب اليوم، ضمن النطاق الزمني المحدد أعلاه.
             </p>
           </div>
-          <div
-            className={
-              "tabs flex gap-[5px] [&_button]:border-0 [&_button]:bg-[#f4f7f6] [&_button]:[padding:7px_13px] [&_button]:text-[11px] [&_button]:text-[#849596] [&_button]:rounded-[6px] [&_button.active]:text-primary [&_button.active]:bg-[#edf6f4] [&_button.active]:font-semibold"
-            }
-          >
-            <button
-              className={days === 7 ? "active" : ""}
-              onClick={() => setDays(7)}
-            >
-              7 days
-            </button>
-            <button
-              className={days === 30 ? "active" : ""}
-              onClick={() => setDays(30)}
-            >
-              30 days
-            </button>
-          </div>
         </div>
-        <div className={"[padding:4px_23px_24px] max-[768px]:[padding:4px_17px_20px]"}>
+        <div
+          className={
+            "[padding:4px_23px_24px] max-[768px]:[padding:4px_17px_20px]"
+          }
+        >
           {charts.isPending ? (
             <Loading />
           ) : charts.error ? (
-            <ErrorBox error={charts.error} retry={() => void charts.refetch()} />
+            <ErrorBox
+              error={charts.error}
+              retry={() => void charts.refetch()}
+            />
           ) : (
             <BarChart
               data={charts.data.data.dailySales.map((d) => ({
                 label: d.date.slice(5),
                 value: d.soldQuantity,
               }))}
-              valueLabel="units delivered"
+              valueLabel="الوحدات المُسلَّمة"
             />
           )}
         </div>
@@ -412,9 +667,13 @@ export default function Overview() {
       >
         {(
           [
-            ["Best-selling models", charts.data?.data.topModels, "models"],
-            ["Best-selling colors", charts.data?.data.topColors, "colors"],
-            ["Best-selling sizes", charts.data?.data.topSizes, "sizes"],
+            [
+              "الموديلات الأكثر مبيعًا",
+              charts.data?.data.topModels,
+              "الموديلات",
+            ],
+            ["الألوان الأكثر مبيعًا", charts.data?.data.topColors, "الألوان"],
+            ["المقاسات الأكثر مبيعًا", charts.data?.data.topSizes, "المقاسات"],
           ] as const
         ).map(([title, rows, key]) => (
           <section
@@ -449,16 +708,16 @@ export default function Overview() {
         <Link to="/products">
           <PackageCheck />
           <div>
-            <strong>A well-kept collection</strong>
-            <p>Browse your products, colors and sizes.</p>
+            <strong>مجموعة منظّمة بعناية</strong>
+            <p>تصفّح منتجاتك وألوانها ومقاساتها.</p>
           </div>
           <ArrowUpRight />
         </Link>
         <Link to="/orders?status=Out%20For%20Delivery">
           <Truck />
           <div>
-            <strong>Every delivery matters</strong>
-            <p>Follow orders through their next step.</p>
+            <strong>كل عملية توصيل مهمة</strong>
+            <p>تابع الطلبات في خطوتها التالية.</p>
           </div>
           <ArrowUpRight />
         </Link>

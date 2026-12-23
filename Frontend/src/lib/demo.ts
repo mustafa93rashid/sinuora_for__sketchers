@@ -1,8 +1,8 @@
-import type { Product, Variant, Order, User } from "./types";
+import type { Product, Variant, Order, OrderStats, User } from "./types";
 export const demoUser: User = {
   _id: "demo-user",
-  fullName: "Alex Morgan",
-  email: "alex@example.com",
+  fullName: "أحمد كريم",
+  email: "ahmed@example.com",
   role: "superadmin",
   isActive: true,
   isAccountActivated: true,
@@ -20,7 +20,7 @@ export const demoProducts: Product[] = [
   modelCode: String(p[1]),
   category: String(p[2]),
   brand: "Skechers",
-  description: "Everyday comfort, thoughtfully designed.",
+  description: "راحة يومية بتصميم مدروس.",
   defaultSalePrice: Number(p[3]),
   costPrice: 45000,
   images: [],
@@ -39,6 +39,37 @@ export const demoVariants: Variant[] = demoProducts.flatMap((p, i) =>
     isActive: true,
   })),
 );
+// Products page's card redesign needs an inventorySummary - mirrors the
+// Backend's catalogHelper.buildProductInventorySummary math (sum active
+// variants' stock/reserved, stock x price for the money fields) so the
+// offline preview mode shows the same shape of data as the real API,
+// rather than silently rendering a zeroed-out card.
+function demoInventorySummaryFor(product: Product): NonNullable<Product["inventorySummary"]> {
+  const variants = demoVariants.filter(
+    (v) =>
+      (typeof v.product === "object" ? v.product._id : v.product) ===
+        product._id && v.isActive,
+  );
+  const totalStockQuantity = variants.reduce((sum, v) => sum + v.stockQuantity, 0);
+  const totalReservedQuantity = variants.reduce((sum, v) => sum + v.reservedQuantity, 0);
+  const totalPurchaseValue = totalStockQuantity * (product.costPrice ?? 0);
+  const totalRetailValue = totalStockQuantity * product.defaultSalePrice;
+  const expectedGrossProfit = totalRetailValue - totalPurchaseValue;
+
+  return {
+    totalStockQuantity,
+    totalReservedQuantity,
+    totalAvailableQuantity: totalStockQuantity - totalReservedQuantity,
+    totalIncomingQuantity: 0,
+    totalPurchaseValue,
+    totalRetailValue,
+    expectedGrossProfit,
+    grossProfitMargin:
+      totalRetailValue > 0
+        ? Number(((expectedGrossProfit / totalRetailValue) * 100).toFixed(2))
+        : 0,
+  };
+}
 export const demoOrders: Order[] = [
   "New",
   "Preparing",
@@ -46,26 +77,26 @@ export const demoOrders: Order[] = [
   "Out For Delivery",
   "Delivered",
   "Partially Returned",
-  "New",
+  "Scheduled",
   "Delivered",
 ].map((status, i) => ({
   _id: `order-${i}`,
   orderNumber: `SN-104${8 - i}`,
   customer: {
     name: [
-      "Noor Hassan",
-      "Omar Ali",
-      "Sara Ahmed",
-      "Zaid Kareem",
-      "Lina Khalid",
-      "Hassan Abbas",
-      "Maya Saad",
-      "Ali Mustafa",
+      "نور حسن",
+      "عمر علي",
+      "سارة أحمد",
+      "زيد كريم",
+      "لينا خالد",
+      "حسن عباس",
+      "مايا سعد",
+      "علي مصطفى",
     ][i],
     phone: "07700000000",
-    address: "Sample delivery address",
-    governorate: ["Baghdad", "Erbil", "Basra", "Baghdad"][i % 4],
-    city: "City center",
+    address: "عنوان توصيل تجريبي",
+    governorate: ["بغداد", "أربيل", "البصرة", "بغداد"][i % 4],
+    city: "وسط المدينة",
   },
   items: [
     {
@@ -92,11 +123,16 @@ export const demoOrders: Order[] = [
   notes: "",
   createdAt: new Date(Date.UTC(2026, 9, 26 - i, 10)).toISOString(),
   createdBy: "demo-user",
+  ...(status === "Scheduled" && {
+    schedulingReason: "انتظار تأكيد الزبون",
+    scheduledFor: new Date(Date.UTC(2026, 9, 30, 11)).toISOString(),
+    scheduledBy: demoUser,
+  }),
 }));
 export async function demoRequest(path: string, method: string) {
   if (method !== "GET")
     throw new Error(
-      "Preview is read-only. Sign in to your server to save changes.",
+      "المعاينة للقراءة فقط. سجّل الدخول إلى خادمك لحفظ التغييرات.",
     );
   const url = new URL(path, "https://preview.local");
   const p = url.pathname,
@@ -114,16 +150,55 @@ export async function demoRequest(path: string, method: string) {
       },
     };
   };
+  if (p === "/orders/stats") {
+    const rows = demoOrders;
+    const count = (s: string) => rows.filter((o) => o.status === s).length;
+    const deliveredRows = rows.filter((o) => o.status === "Delivered");
+    const deliveredRevenue = deliveredRows.reduce(
+      (sum, o) => sum + (o.deliveredAmount ?? o.totalAmount),
+      0,
+    );
+    const stats: OrderStats = {
+      totalOrders: rows.length,
+      newOrders: count("New"),
+      scheduledOrders: count("Scheduled"),
+      preparingOrders: count("Preparing"),
+      preparedOrders: count("Prepared"),
+      dispatchedOrders: count("Out For Delivery"),
+      deliveredOrders: deliveredRows.length,
+      returnedOrders: count("Returned"),
+      partiallyReturnedOrders: count("Partially Returned"),
+      cancelledOrders: count("Cancelled"),
+      totalOrderedUnits: rows.reduce(
+        (sum, o) => sum + o.items.reduce((s, i) => s + i.quantity, 0),
+        0,
+      ),
+      cancellationRate:
+        Math.round((count("Cancelled") / rows.length) * 10000) / 100,
+      returnRate:
+        Math.round(
+          ((count("Returned") + count("Partially Returned")) / rows.length) *
+            10000,
+        ) / 100,
+      totalOrderValue: rows.reduce((sum, o) => sum + o.totalAmount, 0),
+      deliveredRevenue,
+      averageDeliveredOrderValue: deliveredRows.length
+        ? Math.round(deliveredRevenue / deliveredRows.length)
+        : 0,
+    };
+    return { success: true, data: { stats } };
+  }
   if (p === "/orders")
     return paginate(
-      demoOrders.filter(
-        (o) => !q.get("status") || o.status === q.get("status"),
-      ),
+      demoOrders.filter((o) => {
+        const status = q.get("status");
+        return !status || status.split(",").includes(o.status);
+      }),
       "orders",
     );
   if (p.startsWith("/orders/")) {
     const order = demoOrders.find((o) => o._id === p.split("/")[2]);
-    if (!order) throw new Error("Order not found");
+    if (!order) throw new Error("الطلب غير موجود");
     return {
       success: true,
       data: {
@@ -142,11 +217,13 @@ export async function demoRequest(path: string, method: string) {
   }
   if (p === "/products")
     return paginate(
-      demoProducts.filter((p) =>
-        `${p.name} ${p.modelCode}`
-          .toLowerCase()
-          .includes((q.get("search") || "").toLowerCase()),
-      ),
+      demoProducts
+        .filter((p) =>
+          `${p.name} ${p.modelCode}`
+            .toLowerCase()
+            .includes((q.get("search") || "").toLowerCase()),
+        )
+        .map((p) => ({ ...p, inventorySummary: demoInventorySummaryFor(p) })),
       "products",
     );
   if (p.startsWith("/products/")) {
@@ -187,7 +264,14 @@ export async function demoRequest(path: string, method: string) {
     return {
       success: true,
       data: [demoUser],
-      pagination: { page: 1, limit: 1, total: 1, totalPages: 1, hasNextPage: false, hasPreviousPage: false },
+      pagination: {
+        page: 1,
+        limit: 1,
+        total: 1,
+        totalPages: 1,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      },
     };
-  throw new Error("This view is unavailable in preview.");
+  throw new Error("هذا العرض غير متاح في وضع المعاينة.");
 }

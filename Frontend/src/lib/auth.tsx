@@ -34,7 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(isPreview() ? demoUser : (await api<User>("/auth/me")).data);
     } catch (e) {
       setUser(null);
-      setError(e instanceof Error ? e.message : "Unable to check session");
+      setError(e instanceof Error ? e.message : "تعذّر التحقق من الجلسة");
     } finally {
       setLoading(false);
     }

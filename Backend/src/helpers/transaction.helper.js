@@ -7,7 +7,7 @@ const runTransaction = async (callback, existingSession = null) => {
   // ==================== Use Existing Session ====================
 
   if (existingSession) {
-    if (!existingSession.inTransaction()) throw new Error("An active transaction is required");
+    if (!existingSession.inTransaction()) throw new Error("يجب توفر معاملة قاعدة بيانات نشطة");
     return callback(existingSession);
   }
 

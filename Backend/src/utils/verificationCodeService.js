@@ -21,7 +21,7 @@ const deriveKey = (context) => {
   const secret = process.env.JWT_SECRET_KEY;
 
   if (!secret) {
-    throw new Error("JWT_SECRET_KEY is required to hash verification values");
+    throw new Error("متغيّر JWT_SECRET_KEY مطلوب لتشفير قيم التحقق");
   }
 
   return crypto.createHmac(HASH_ALGORITHM, secret).update(context).digest();

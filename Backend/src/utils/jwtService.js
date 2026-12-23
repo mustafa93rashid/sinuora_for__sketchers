@@ -5,7 +5,7 @@ const sign = (payload, type, secret, expiresIn) => jwt.sign(
 );
 const verify = (token, type, secret) => {
   const payload = jwt.verify(token, secret, { algorithms: ["HS256"] });
-  if (payload.type !== type || !Number.isSafeInteger(payload.ver) || payload.ver < 0 || !payload.jti || !Number.isSafeInteger(payload.exp)) throw new Error("Invalid session token");
+  if (payload.type !== type || !Number.isSafeInteger(payload.ver) || payload.ver < 0 || !payload.jti || !Number.isSafeInteger(payload.exp)) throw new Error("رمز جلسة غير صالح");
   return payload;
 };
 module.exports = {

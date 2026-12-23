@@ -15,10 +15,10 @@ const escapeHtml = (value = "") => {
 
 const createBaseEmailLayout = ({
   title,
-  eyebrow = "SINUORA Notification",
+  eyebrow = "إشعار من SINUORA",
   preheader = "",
   content,
-  footerText = "This is an automated message. Please do not reply to this email.",
+  footerText = "هذه رسالة تلقائية. يرجى عدم الرد على هذا البريد الإلكتروني.",
 }) => {
   const {
     colors,
@@ -29,7 +29,7 @@ const createBaseEmailLayout = ({
   return `
     <!DOCTYPE html>
 
-    <html lang="en">
+    <html lang="ar" dir="rtl">
 
       <head>
 
@@ -173,10 +173,10 @@ ${
 
 
                               <td
-                                align="right"
+                                align="left"
                                 valign="middle"
                                 style="
-                                  padding-left: 16px;
+                                  padding-right: 16px;
                                 "
                               >
 
@@ -328,9 +328,8 @@ ${
                               line-height: 1.5;
                             "
                           >
-                            © ${new Date().getFullYear()}
-                            ${escapeHtml(company.name)}.
-                            All rights reserved.
+                            <span dir="ltr">© ${new Date().getFullYear()} ${escapeHtml(company.name)}.</span>
+                            جميع الحقوق محفوظة.
                           </p>
 
                         </td>
@@ -470,7 +469,7 @@ const createEmailButton = ({
 // ==================== Information Card ====================
 
 const createInformationCard = ({
-  title = "Details",
+  title = "التفاصيل",
   rows = [],
 }) => {
   const { colors } = EMAIL_THEME;
@@ -558,7 +557,7 @@ const createInformationCard = ({
 
 
                     <td
-                      align="right"
+                      align="left"
                       valign="top"
                       style="
                         padding: 7px 0;
@@ -634,7 +633,7 @@ const createVerificationCodeCard = ({
               text-transform: uppercase;
             "
           >
-            Verification Code
+            رمز التحقق
           </p>
 
 

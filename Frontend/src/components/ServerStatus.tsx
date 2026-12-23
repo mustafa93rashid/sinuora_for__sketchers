@@ -15,7 +15,7 @@ export function ServerStatus() {
       });
       const result = await response.json();
       if (!response.ok || result.success !== true)
-        throw new Error("Server or database unavailable");
+        throw new Error("الخادم أو قاعدة البيانات غير متاحة");
       return true;
     },
     retry: false,
@@ -35,10 +35,10 @@ export function ServerStatus() {
       )}
       <span className="flex-1">
         {status.isPending
-          ? "Checking server connection…"
+          ? "جارٍ التحقق من الاتصال بالخادم…"
           : status.error
-            ? "Server offline. Start the backend to sign in."
-            : "Connected to your backend"}
+            ? "الخادم غير متصل. شغّل الخادم الخلفي لتسجيل الدخول."
+            : "متصل بالخادم الخلفي"}
       </span>
       {status.error && (
         <button
@@ -47,7 +47,7 @@ export function ServerStatus() {
           disabled={status.isFetching}
           onClick={() => void status.refetch()}
         >
-          Retry
+          إعادة المحاولة
         </button>
       )}
     </div>

@@ -14,7 +14,7 @@ class DashboardController {
 
     return res.status(200).json({
       success: true,
-      message: "Dashboard statistics retrieved successfully",
+      message: "تم جلب إحصائيات لوحة التحكم بنجاح",
       data,
     });
   };
@@ -30,7 +30,37 @@ class DashboardController {
 
     return res.status(200).json({
       success: true,
-      message: "Sales charts retrieved successfully",
+      message: "تم جلب الرسوم البيانية للمبيعات بنجاح",
+      data,
+    });
+  };
+
+  // ==================== Get Governorate Distribution ====================
+
+  getGovernorateDistribution = async (req, res) => {
+    const data = await dashboardHelper.getGovernorateDistribution(
+      req.user,
+      req.query
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "تم جلب التوزيع الجغرافي للطلبات بنجاح",
+      data,
+    });
+  };
+
+  // ==================== Get Employee Performance ====================
+
+  getEmployeePerformance = async (req, res) => {
+    const data = await dashboardHelper.getEmployeePerformance(
+      req.user,
+      req.query
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "تم جلب أداء الموظفين بنجاح",
       data,
     });
   };

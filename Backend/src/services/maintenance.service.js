@@ -23,7 +23,7 @@ const processPending = async () => {
           continue;
         }
         const result = await require("../config/cloudinary").uploader.destroy(job.publicId, { resource_type: "image", timeout: 60000 });
-        if (!["ok", "not found"].includes(result.result)) throw new Error("Image deletion was not confirmed");
+        if (!["ok", "not found"].includes(result.result)) throw new Error("لم يتم تأكيد حذف الصورة");
       } else {
         await require("./email.service").sendEmail(job.payload);
       }
@@ -36,7 +36,10 @@ const processPending = async () => {
   }
 };
 const runMaintenance = () => {
-  if (!running) running = processPending().finally(() => { running = null; });
+  if (!running) running = Promise.all([
+    processPending(),
+    require("../helpers/incomingInventory.helper").sweepOverdueBatches(),
+  ]).finally(() => { running = null; });
   return running;
 };
 const startMaintenance = () => {

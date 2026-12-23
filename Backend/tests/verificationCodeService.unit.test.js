@@ -46,7 +46,7 @@ test("hashVerificationCode requires JWT_SECRET_KEY to be configured", () => {
   try {
     assert.throws(
       () => hashVerificationCode("123456"),
-      /JWT_SECRET_KEY is required/,
+      /JWT_SECRET_KEY مطلوب/,
     );
   } finally {
     process.env.JWT_SECRET_KEY = original;

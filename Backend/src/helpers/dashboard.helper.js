@@ -1,7 +1,9 @@
 
 const Order = require("../models/order.model");
 const ProductVariant = require("../models/productVariant.model");
+const User = require("../models/user.model");
 const orderHelper = require("./order.helper");
+const { IRAQI_GOVERNORATES } = require("../config/governorates");
 
 // ==================== Dashboard Helper ====================
 
@@ -17,7 +19,7 @@ class DashboardHelper {
       );
 
       if (Number.isNaN(date.getTime())) {
-        throw Object.assign(new Error("Invalid date"), {
+        throw Object.assign(new Error("تاريخ غير صالح"), {
           statusCode: 400,
         });
       }
@@ -30,7 +32,7 @@ class DashboardHelper {
 
     if (start && end && start > end) {
       throw Object.assign(
-        new Error("Start date cannot exceed end date"),
+        new Error("لا يمكن أن يكون تاريخ البداية بعد تاريخ النهاية"),
         { statusCode: 400 }
       );
     }
@@ -41,7 +43,7 @@ class DashboardHelper {
     // full collection scan on every call (audit finding M-7).
     if (start && end && end - start > 366 * 86400000) {
       throw Object.assign(
-        new Error("Date range must not exceed 366 days"),
+        new Error("يجب ألا يتجاوز نطاق التاريخ 366 يومًا"),
         { statusCode: 400 }
       );
     }
@@ -281,6 +283,227 @@ class DashboardHelper {
   };
 
 
+  // ==================== Build Governorate Rows ====================
+  // Pure - merges the aggregation's sparse rows (one per governorate that
+  // actually has at least one matching order) onto the full canonical
+  // governorate list, so every governorate is represented (zero-order ones
+  // included), then computes each one's percentage of the total. Kept
+  // separate from the $group call itself so this merge/percentage logic is
+  // unit-testable without a database, same as getDateRange/getChartPeriod.
+  //
+  // `totalOrders` here is the sum across the 19 canonical governorates
+  // only - an order whose customer.governorate is missing or a legacy
+  // free-text value (order.model.js tolerates both) has nowhere to be
+  // placed on the map, so it is excluded from both the per-governorate
+  // rows and this total. It is still counted in the Overview's own
+  // statistics.totalOrders (a different, broader total).
+
+  buildGovernorateRows = (aggregatedRows) => {
+    const byGovernorate = new Map(aggregatedRows.map((row) => [row._id, row]));
+
+    const governorates = IRAQI_GOVERNORATES.map((name) => {
+      const row = byGovernorate.get(name);
+
+      return {
+        governorate: name,
+        totalOrders: row?.totalOrders ?? 0,
+        deliveredOrders: row?.deliveredOrders ?? 0,
+        cancelledOrders: row?.cancelledOrders ?? 0,
+        returnedOrders: row?.returnedOrders ?? 0,
+      };
+    });
+
+    const totalOrders = governorates.reduce((sum, g) => sum + g.totalOrders, 0);
+
+    const ranked = governorates
+      .map((g) => ({
+        ...g,
+        percentage:
+          totalOrders > 0
+            ? Number(((g.totalOrders / totalOrders) * 100).toFixed(2))
+            : 0,
+      }))
+      .sort(
+        (a, b) =>
+          b.totalOrders - a.totalOrders ||
+          a.governorate.localeCompare(b.governorate, "ar"),
+      );
+
+    const top = ranked[0] && ranked[0].totalOrders > 0 ? ranked[0] : null;
+
+    return {
+      totalOrders,
+      governoratesWithOrders: ranked.filter((g) => g.totalOrders > 0).length,
+      topGovernorate: top?.governorate ?? null,
+      topGovernoratePercentage: top?.percentage ?? 0,
+      governorates: ranked,
+    };
+  };
+
+  // ==================== Governorate Distribution ====================
+  // Single aggregation (no per-governorate queries - "avoid unnecessary
+  // database queries") grouping all orders matching the same scope/date
+  // rules as getOrderStatistics by customer.governorate, counting
+  // delivered/cancelled/returned alongside the total. Counts are computed
+  // across every matching order server-side, not just a paginated slice.
+
+  getGovernorateDistribution = async (user, filters = {}) => {
+    const range = this.getDateRange(filters);
+    const match = this.buildOrderMatch(user, range);
+
+    const rows = await Order.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: "$customer.governorate",
+          totalOrders: { $sum: 1 },
+          deliveredOrders: {
+            $sum: { $cond: [{ $eq: ["$status", "Delivered"] }, 1, 0] },
+          },
+          cancelledOrders: {
+            $sum: { $cond: [{ $eq: ["$status", "Cancelled"] }, 1, 0] },
+          },
+          returnedOrders: {
+            $sum: {
+              $cond: [
+                { $in: ["$status", ["Returned", "Partially Returned"]] },
+                1,
+                0,
+              ],
+            },
+          },
+        },
+      },
+    ]);
+
+    return {
+      ...this.buildGovernorateRows(rows),
+      period: {
+        from: filters.from || null,
+        to: filters.to || null,
+        basis: "order_created_at",
+        timezone: "Asia/Baghdad",
+      },
+    };
+  };
+
+  // ==================== Build Employee Performance Rows ====================
+  // Pure - merges the aggregation's sparse rows (one per employee who has
+  // created at least one matching order) onto the FULL employee roster, so
+  // every employee is represented (zero-sales ones included), then ranks by
+  // net units sold and computes each one's percentage of the total. Kept
+  // separate from the $group call itself, same reasoning as
+  // buildGovernorateRows - unit-testable without a database.
+
+  buildEmployeePerformanceRows = (employees, aggregatedRows) => {
+    const byEmployee = new Map(
+      aggregatedRows.map((row) => [String(row._id), row]),
+    );
+
+    const ranked = employees
+      .map((employee) => {
+        const row = byEmployee.get(String(employee._id));
+
+        return {
+          _id: String(employee._id),
+          fullName: employee.fullName,
+          role: employee.role,
+          avatar: employee.avatar?.url || null,
+          unitsSold: row?.unitsSold ?? 0,
+          deliveredOrders: row?.deliveredOrders ?? 0,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.unitsSold - a.unitsSold ||
+          a.fullName.localeCompare(b.fullName, "ar"),
+      );
+
+    const totalUnitsSold = ranked.reduce((sum, e) => sum + e.unitsSold, 0);
+
+    const withPercentage = ranked.map((e) => ({
+      ...e,
+      percentage:
+        totalUnitsSold > 0
+          ? Number(((e.unitsSold / totalUnitsSold) * 100).toFixed(2))
+          : 0,
+    }));
+
+    const top =
+      withPercentage[0] && withPercentage[0].unitsSold > 0
+        ? withPercentage[0]
+        : null;
+
+    return {
+      totalUnitsSold,
+      topEmployeeId: top?._id ?? null,
+      employees: withPercentage,
+    };
+  };
+
+  // ==================== Employee Sales Performance ====================
+  // Admin-only, same gate as getOverview's own low-stock figures
+  // (orderHelper.isAdmin) - this is cross-employee data (every saler's and
+  // follow-up employee's own numbers, visible to each other), not just a
+  // money figure, so it is withheld entirely (null) rather than redacted
+  // field-by-field for a non-admin viewer. A non-admin's own
+  // orderHelper.scope() would otherwise silently filter the match down to
+  // just their own orders before the $group by createdBy even runs, making
+  // every other employee read as a fake "zero" instead of genuinely hidden
+  // data - returning null up front avoids that misleading result entirely.
+  //
+  // "Units sold" = sum of items.deliveredQuantity (summed per-order via the
+  // $sum array operator, no $unwind needed) - order.helper.js's return flow
+  // (section "Update Net Delivered Quantity") decrements deliveredQuantity
+  // itself when a delivered unit is later returned, so this field is
+  // already net of returns (partial or full) by construction; summing it
+  // directly is correct and avoids double-subtracting returnedQuantity.
+  // Cancelled quantities never increment deliveredQuantity, and an
+  // incoming-sourced item not yet delivered contributes 0 - both are
+  // naturally excluded with no extra filter. A single aggregation (no
+  // per-employee queries) keeps this to one query beyond the employee
+  // roster lookup.
+
+  getEmployeePerformance = async (user, filters = {}) => {
+    if (!orderHelper.isAdmin(user)) return null;
+
+    const range = this.getDateRange(filters);
+    const match = this.buildOrderMatch(user, range);
+
+    const [employees, rows] = await Promise.all([
+      User.find({ deletedAt: null })
+        .select("fullName role avatar")
+        .lean(),
+      Order.aggregate([
+        { $match: match },
+        {
+          $addFields: {
+            orderUnitsSold: { $sum: "$items.deliveredQuantity" },
+          },
+        },
+        {
+          $group: {
+            _id: "$createdBy",
+            unitsSold: { $sum: "$orderUnitsSold" },
+            deliveredOrders: {
+              $sum: { $cond: [{ $eq: ["$status", "Delivered"] }, 1, 0] },
+            },
+          },
+        },
+      ]),
+    ]);
+
+    return {
+      ...this.buildEmployeePerformanceRows(employees, rows),
+      period: {
+        from: filters.from || null,
+        to: filters.to || null,
+        basis: "order_created_at",
+        timezone: "Asia/Baghdad",
+      },
+    };
+  };
+
   // ==================== Baghdad Date Helpers ====================
 
   getBaghdadDate = (date = new Date()) => {
@@ -305,7 +528,7 @@ class DashboardHelper {
     if (from || to) {
       if (!from || !to) {
         throw Object.assign(
-          new Error("Both from and to are required"),
+          new Error("تاريخا البداية والنهاية مطلوبان معًا"),
           { statusCode: 400 }
         );
       }
@@ -321,7 +544,7 @@ class DashboardHelper {
 
       if (count < 1 || count > 366) {
         throw Object.assign(
-          new Error("Chart period must be between 1 and 366 days"),
+          new Error("يجب أن تكون فترة الرسم البياني بين 1 و366 يومًا"),
           { statusCode: 400 }
         );
       }
@@ -333,7 +556,7 @@ class DashboardHelper {
 
     if (![7, 30].includes(count)) {
       throw Object.assign(
-        new Error("days must be 7 or 30"),
+        new Error("يجب أن تكون قيمة الأيام 7 أو 30"),
         { statusCode: 400 }
       );
     }

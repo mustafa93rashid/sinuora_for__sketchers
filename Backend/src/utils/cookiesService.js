@@ -13,7 +13,7 @@ const DURATION_UNIT_MS = { s: 1000, m: 60 * 1000, h: 60 * 60 * 1000, d: 24 * 60 
 const parseDurationMs = (value) => {
   const match = /^([1-9]\d*)(s|m|h|d)$/.exec(value);
 
-  if (!match) throw new Error(`Invalid duration: ${value}`);
+  if (!match) throw new Error(`مدة غير صالحة: ${value}`);
 
   return Number(match[1]) * DURATION_UNIT_MS[match[2]];
 };

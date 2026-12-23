@@ -22,7 +22,7 @@ const createVerificationEmailTemplate = ({
 
   const content = `
     ${createEmailHeading({
-      eyebrow: "Secure verification",
+      eyebrow: "تحقق أمان",
       title,
     })}
 
@@ -34,7 +34,7 @@ const createVerificationEmailTemplate = ({
         line-height: 1.8;
       "
     >
-      Hello <strong>${formatFullName(fullName, "User")}</strong>,
+      مرحبًا <strong>${formatFullName(fullName, "مستخدم")}</strong>،
     </p>
 
     <p
@@ -71,13 +71,13 @@ const createVerificationEmailTemplate = ({
         line-height: 1.8;
       "
     >
-      If you did not request this action, you can safely ignore this email.
+      إذا لم تطلب هذا الإجراء، يمكنك تجاهل هذا البريد الإلكتروني بأمان.
     </p>
   `;
 
   return createBaseEmailLayout({
     title,
-    eyebrow: "Account Security",
+    eyebrow: "أمان الحساب",
     preheader: description,
     content,
   });
@@ -90,9 +90,9 @@ const createPasswordResetTemplate = ({ fullName, resetUrl }) => {
 
   const content = `
     ${createEmailHeading({
-      eyebrow: "Account security",
-      title: "Reset Your Password",
-      description: "We received a request to reset your SINUORA account password.",
+      eyebrow: "أمان الحساب",
+      title: "إعادة تعيين كلمة المرور",
+      description: "تلقينا طلبًا لإعادة تعيين كلمة مرور حساب SINUORA الخاص بك.",
     })}
 
     <p
@@ -103,12 +103,12 @@ const createPasswordResetTemplate = ({ fullName, resetUrl }) => {
         line-height: 1.8;
       "
     >
-      Hello <strong>${formatFullName(fullName, "User")}</strong>,
-      click the button below to create a new password.
+      مرحبًا <strong>${formatFullName(fullName, "مستخدم")}</strong>،
+      اضغط على الزر أدناه لإنشاء كلمة مرور جديدة.
     </p>
 
     ${createEmailButton({
-      label: "Reset Password",
+      label: "إعادة تعيين كلمة المرور",
       url: resetUrl,
     })}
 
@@ -120,7 +120,7 @@ const createPasswordResetTemplate = ({ fullName, resetUrl }) => {
         line-height: 1.8;
       "
     >
-      This secure link expires in 15 minutes.
+      تنتهي صلاحية هذا الرابط الآمن خلال 15 دقيقة.
     </p>
 
     <p
@@ -131,7 +131,7 @@ const createPasswordResetTemplate = ({ fullName, resetUrl }) => {
         line-height: 1.7;
       "
     >
-      If the button does not work, copy and paste this address into your browser:
+      إذا لم يعمل الزر، انسخ هذا الرابط وألصقه في متصفحك:
     </p>
 
     <p
@@ -148,9 +148,9 @@ const createPasswordResetTemplate = ({ fullName, resetUrl }) => {
   `;
 
   return createBaseEmailLayout({
-    title: "Reset Your Password",
-    eyebrow: "Password Reset",
-    preheader: "Use the secure link to reset your SINUORA account password.",
+    title: "إعادة تعيين كلمة المرور",
+    eyebrow: "إعادة تعيين كلمة المرور",
+    preheader: "استخدم الرابط الآمن لإعادة تعيين كلمة مرور حساب SINUORA الخاص بك.",
     content,
   });
 };
@@ -162,10 +162,10 @@ const createAccountActivationTemplate = ({ fullName, activationUrl }) => {
 
   const content = `
     ${createEmailHeading({
-      eyebrow: "Welcome to SINUORA",
-      title: "Activate Your Dashboard Account",
+      eyebrow: "مرحبًا بك في SINUORA",
+      title: "فعّل حساب لوحة التحكم الخاص بك",
       description:
-        "An administrator has created a SINUORA dashboard account for you.",
+        "أنشأ أحد المسؤولين حساب لوحة تحكم SINUORA لك.",
     })}
 
     <p
@@ -176,12 +176,12 @@ const createAccountActivationTemplate = ({ fullName, activationUrl }) => {
         line-height: 1.8;
       "
     >
-      Hello <strong>${formatFullName(fullName, "User")}</strong>,
-      activate your account and create your secure password using the button below.
+      مرحبًا <strong>${formatFullName(fullName, "مستخدم")}</strong>،
+      فعّل حسابك وأنشئ كلمة مرور آمنة باستخدام الزر أدناه.
     </p>
 
     ${createEmailButton({
-      label: "Activate Account",
+      label: "تفعيل الحساب",
       url: activationUrl,
     })}
 
@@ -193,7 +193,7 @@ const createAccountActivationTemplate = ({ fullName, activationUrl }) => {
         line-height: 1.8;
       "
     >
-      This activation link expires in 24 hours.
+      تنتهي صلاحية رابط التفعيل هذا خلال 24 ساعة.
     </p>
 
     <p
@@ -210,9 +210,9 @@ const createAccountActivationTemplate = ({ fullName, activationUrl }) => {
   `;
 
   return createBaseEmailLayout({
-    title: "Activate Your SINUORA Account",
-    eyebrow: "Account Activation",
-    preheader: "Activate your new SINUORA dashboard account.",
+    title: "فعّل حساب SINUORA الخاص بك",
+    eyebrow: "تفعيل الحساب",
+    preheader: "فعّل حساب لوحة تحكم SINUORA الجديد الخاص بك.",
     content,
   });
 };

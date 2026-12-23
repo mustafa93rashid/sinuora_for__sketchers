@@ -4,6 +4,9 @@ const base = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(
   /\/$/,
   "",
 );
+// Exposed for the rare non-JSON endpoint (e.g. the Al-Waseet receipt proxy)
+// that must be opened as a direct link rather than fetched through `api()`.
+export const apiBase = base;
 let refreshing: Promise<boolean> | null = null;
 export class ApiError extends Error {
   constructor(
@@ -48,7 +51,7 @@ export async function api<T>(
     });
   } catch {
     throw new ApiError(
-      "Unable to reach the server. Check your connection and try again.",
+      "تعذّر الوصول إلى الخادم. يرجى التحقق من اتصالك والمحاولة مرة أخرى.",
       0,
     );
   }
@@ -67,7 +70,7 @@ export async function api<T>(
   const result = await response.json().catch(() => null);
   if (!result || typeof result.success !== "boolean")
     throw new ApiError(
-      "The API returned an unexpected response. Check the backend connection.",
+      "أعاد الخادم استجابة غير متوقعة. يرجى التحقق من اتصال الخادم.",
       response.status,
     );
   if (!response.ok || !result.success) {
@@ -81,7 +84,7 @@ export async function api<T>(
         )
         .join(" · ") ||
         result.message ||
-        "Request failed",
+        "فشل الطلب",
       response.status,
     );
   }

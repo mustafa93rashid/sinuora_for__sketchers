@@ -4,14 +4,14 @@ const productSchema = new mongoose.Schema(
   {
     name: {
       type: String,
-      required: [true, "Product name is required"],
+      required: [true, "اسم المنتج مطلوب"],
       trim: true,
       maxlength: 150,
     },
 
     modelCode: {
       type: String,
-      required: [true, "Model code is required"],
+      required: [true, "رمز الموديل مطلوب"],
       unique: true,
       trim: true,
       uppercase: true,
@@ -50,17 +50,22 @@ const productSchema = new mongoose.Schema(
       },
     ],
 
+    primaryImageId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+    },
+
     costPrice: {
       type: Number,
       min: 0,
-      validate: { validator: Number.isSafeInteger, message: "Price must be a non-negative safe integer" },
+      validate: { validator: Number.isSafeInteger, message: "يجب أن يكون السعر عددًا صحيحًا صالحًا غير سالب" },
       default: 0,
     },
 
     defaultSalePrice: {
       type: Number,
       min: 0,
-      validate: { validator: Number.isSafeInteger, message: "Price must be a non-negative safe integer" },
+      validate: { validator: Number.isSafeInteger, message: "يجب أن يكون السعر عددًا صحيحًا صالحًا غير سالب" },
       default: 0,
     },
 
@@ -89,6 +94,21 @@ const productSchema = new mongoose.Schema(
     optimisticConcurrency: true,
   },
 );
+
+// ==================== Keep Primary Image Valid ====================
+// Single point of truth for the "no orphaned/invalid reference" and
+// "default to the first image" invariants, so every save path (create,
+// update, image deletion, archive/restore) stays consistent automatically -
+// controllers only ever need to set primaryImageId when the user explicitly
+// picked one.
+
+productSchema.pre("save", function () {
+  if (this.primaryImageId && !this.images.id(this.primaryImageId)) {
+    this.primaryImageId = this.images[0]?._id ?? null;
+  } else if (!this.primaryImageId && this.images.length) {
+    this.primaryImageId = this.images[0]._id;
+  }
+});
 
 const Product = mongoose.model(
   "Product",

@@ -9,6 +9,29 @@ const { buildSearchFilter, escapeRegex } = require("../helpers/search.helper");
 const { uploadImages, saveWithImages } = require("../services/cloudinary.service");
 
 class ProductController {
+  // ==================== Apply Primary Image Selection ====================
+  // primaryImageIndex picks among the files just uploaded in this request
+  // (they have no client-known id before upload). primaryImageId picks an
+  // already-existing image by its stable id. Leaving both unset keeps
+  // whatever primary the product already has - the model's pre-save hook
+  // covers the rest (defaulting, orphan cleanup).
+
+  applyPrimaryImageSelection = (product, newImages, body) => {
+    if (body.primaryImageIndex !== undefined) {
+      const picked = newImages[body.primaryImageIndex];
+
+      if (!picked)
+        throw Object.assign(new Error("انديكس الصورة الرئيسية غير صالح"), { statusCode: 400 });
+
+      product.primaryImageId = picked._id;
+    } else if (body.primaryImageId !== undefined) {
+      if (!product.images.id(body.primaryImageId))
+        throw Object.assign(new Error("الصورة الرئيسية المحددة غير موجودة لهذا المنتج"), { statusCode: 400 });
+
+      product.primaryImageId = body.primaryImageId;
+    }
+  };
+
   // ==================== Create Product ====================
 
   createProduct = async (req, res) => {
@@ -21,13 +44,16 @@ class ProductController {
     if (existingProduct)
       return res.status(409).json({
         success: false,
-        message: `Product model code ${normalizedModelCode} already exists`
+        message: `رمز موديل المنتج ${normalizedModelCode} مستخدم مسبقًا`
       });
 
     const product = new Product({ name, modelCode: normalizedModelCode, description, brand, category, costPrice, defaultSalePrice, createdBy: req.user._id });
     await product.validate();
     const images = await uploadImages(req.files);
     product.images = images;
+    // product.images (not the plain `images` array) holds the cast
+    // subdocuments that actually have a generated _id.
+    this.applyPrimaryImageSelection(product, product.images, req.body);
     await saveWithImages(product, images);
 
     await product.populate({
@@ -37,7 +63,7 @@ class ProductController {
 
     return res.status(201).json({
       success: true,
-      message: `Product ${product.name} created successfully`,
+      message: `تم إنشاء المنتج ${product.name} بنجاح`,
       data: { product: serializeProduct(product, req.user) }
     });
   };
@@ -79,12 +105,35 @@ class ProductController {
       Product.countDocuments(filter)
     ]);
 
+    // Product cards' inventory/financial summary - one batched aggregation
+    // for this page's products only (never the whole catalog). The
+    // aggregate purchase/retail/profit/margin figures are superadmin/
+    // manager-only (same gate serializeProduct already applies to
+    // costPrice) - explicitly hidden from Sales Employees and every other
+    // non-admin role, unlike the per-product defaultSalePrice shown
+    // directly on the card, which stays visible to everyone. Quantities
+    // (stock/reserved/available/incoming) are never restricted.
+    const canViewFinancialSummary = ["superadmin", "manager"].includes(req.user?.role);
+    const summariesByProduct = await catalog.getInventorySummaryByProduct(products);
+
+    const serialized = products.map((product) => {
+      const { totalPurchaseValue, totalRetailValue, expectedGrossProfit, grossProfitMargin, ...summary } =
+        summariesByProduct.get(String(product._id)) || {};
+
+      return {
+        ...serializeProduct(product, req.user),
+        inventorySummary: canViewFinancialSummary
+          ? { ...summary, totalPurchaseValue, totalRetailValue, expectedGrossProfit, grossProfitMargin }
+          : summary,
+      };
+    });
+
     return res.status(200).json({
       success: true,
-      message: "Products retrieved successfully",
+      message: "تم جلب المنتجات بنجاح",
       results: products.length,
       pagination: buildPaginationResponse(page, limit, totalProducts),
-      data: { products: products.map(product => serializeProduct(product, req.user)) }
+      data: { products: serialized }
     });
   };
 
@@ -98,7 +147,7 @@ class ProductController {
     if (!product)
       return res.status(404).json({
         success: false,
-        message: `Product ${req.params.id} not found`
+        message: `المنتج ${req.params.id} غير موجود`
       });
 
     const variants = await ProductVariant.find({
@@ -110,10 +159,14 @@ class ProductController {
 
     return res.status(200).json({
       success: true,
-      message: `Product ${product.name} retrieved successfully`,
+      message: `تم جلب المنتج ${product.name} بنجاح`,
       data: {
         product: serializeProduct(product, req.user),
-        variants
+        // Incoming Inventory feature, section 4 - the Colors/Sizes table on
+        // the product detail page needs each variant's incoming/pre-
+        // reserved/available-for-pre-order figures alongside its physical
+        // stock, derived from IncomingBatch records.
+        variants: await require("../helpers/incomingInventory.helper").attachSummaryToVariants(variants)
       }
     });
   };
@@ -139,8 +192,10 @@ class ProductController {
     if (!product)
       return res.status(404).json({
         success: false,
-        message: `Product ${id} not found`
+        message: `المنتج ${id} غير موجود`
       });
+
+    let modelCodeChanged = false;
 
     if (modelCode !== undefined) {
       const normalizedModelCode = modelCode.toUpperCase();
@@ -153,9 +208,10 @@ class ProductController {
       if (existingProduct)
         return res.status(409).json({
           success: false,
-          message: `Product model code ${normalizedModelCode} already exists`
+          message: `رمز موديل المنتج ${normalizedModelCode} مستخدم مسبقًا`
         });
 
+      modelCodeChanged = normalizedModelCode !== product.modelCode;
       product.modelCode = normalizedModelCode;
     }
 
@@ -177,13 +233,21 @@ class ProductController {
     if (defaultSalePrice !== undefined)
       product.defaultSalePrice = defaultSalePrice;
 
-    if (isActive !== undefined) throw Object.assign(new Error("Use archive or restore"), { statusCode: 400 });
+    if (isActive !== undefined) throw Object.assign(new Error("استخدم الأرشفة أو الاستعادة"), { statusCode: 400 });
 
     await product.validate();
     const images = await uploadImages(req.files);
+    const previousCount = product.images.length;
     product.images.push(...images);
+    // Same reasoning as createProduct: look up by index among the cast
+    // subdocuments that were just appended, not the pre-cast plain objects.
+    this.applyPrimaryImageSelection(product, product.images.slice(previousCount), req.body);
     product.updatedBy = req.user._id;
     await saveWithImages(product, images);
+
+    // The sku encodes modelCode, so every variant that isn't identityLocked
+    // yet needs its sku regenerated to match. Locked variants keep theirs.
+    if (modelCodeChanged) await catalog.resyncVariantSkusForProduct(product._id, product.modelCode);
 
     await product.populate([
       {
@@ -198,7 +262,7 @@ class ProductController {
 
     return res.status(200).json({
       success: true,
-      message: `Product ${product.name} updated successfully`,
+      message: `تم تحديث المنتج ${product.name} بنجاح`,
       data: { product: serializeProduct(product, req.user) }
     });
   };
@@ -213,7 +277,7 @@ class ProductController {
     if (!product)
       return res.status(404).json({
         success: false,
-        message: `Product ${id} not found`
+        message: `المنتج ${id} غير موجود`
       });
 
     const image = product.images.id(imageId);
@@ -221,7 +285,7 @@ class ProductController {
     if (!image)
       return res.status(404).json({
         success: false,
-        message: "Product image not found"
+        message: "صورة المنتج غير موجودة"
       });
 
     const removedPublicId = image.publicId;
@@ -230,13 +294,24 @@ class ProductController {
 
     product.updatedBy = req.user._id;
 
-    await saveWithImages(product, [], [removedPublicId]);
+    // A deleted image can still be referenced by any number of variants -
+    // clear those references atomically with the deletion itself, so nothing
+    // is ever left pointing at a photo that no longer exists. The variant
+    // simply falls back to the product's primary image on display.
+    await saveWithImages(product, [], [removedPublicId], (session) =>
+      ProductVariant.updateMany(
+        { product: product._id, imageId },
+        { $set: { imageId: null } },
+        { session },
+      ),
+    );
 
     return res.status(200).json({
       success: true,
-      message: "Product image deleted successfully",
+      message: "تم حذف صورة المنتج بنجاح",
       data: {
-        images: product.images
+        images: product.images,
+        primaryImageId: product.primaryImageId
       }
     });
   };
@@ -245,14 +320,14 @@ class ProductController {
 
   archiveProduct = async (req, res) => {
     const product = await catalog.setProductActive(req.params.id, false, req.user._id);
-    return res.json({ success: true, message: "Product archived", data: { product: serializeProduct(product, req.user) } });
+    return res.json({ success: true, message: "تمت أرشفة المنتج", data: { product: serializeProduct(product, req.user) } });
   };
 
   // ==================== Restore Product ====================
 
   restoreProduct = async (req, res) => {
     const product = await catalog.setProductActive(req.params.id, true, req.user._id);
-    return res.json({ success: true, message: "Product restored", data: { product: serializeProduct(product, req.user) } });
+    return res.json({ success: true, message: "تمت استعادة المنتج", data: { product: serializeProduct(product, req.user) } });
   };
 }
 

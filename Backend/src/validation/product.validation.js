@@ -103,6 +103,14 @@ const createProductValidation = [
     )
     .toInt(),
 
+  body("primaryImageIndex")
+    .optional()
+    .isInt({ min: 0 })
+    .withMessage(
+      "انديكس الصورة الرئيسية غير صالح",
+    )
+    .toInt(),
+
   handleValidationErrors,
 ];
 
@@ -209,6 +217,21 @@ const updateProductValidation = [
     .toInt(),
 
   body("isActive").custom(value => { if (value !== undefined) throw new Error("استخدم الأرشفة أو الاستعادة لتغيير حالة المنتج"); return true; }),
+
+  body("primaryImageId")
+    .optional()
+    .isMongoId()
+    .withMessage(
+      "معرّف الصورة الرئيسية غير صالح",
+    ),
+
+  body("primaryImageIndex")
+    .optional()
+    .isInt({ min: 0 })
+    .withMessage(
+      "انديكس الصورة الرئيسية غير صالح",
+    )
+    .toInt(),
 
   handleValidationErrors,
 ];

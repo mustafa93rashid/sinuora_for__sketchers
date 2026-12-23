@@ -1,4 +1,3 @@
-
 import { useState, type FormEvent } from "react";
 import {
   Link,
@@ -45,31 +44,29 @@ type AuthFormValues = {
 
 const PAGE_CONFIG = {
   login: {
-    eyebrow: "SECURE ACCESS",
-    title: "Welcome back.",
-    description: "Sign in to manage your store and daily operations.",
-    submit: "Sign in to workspace",
+    eyebrow: "دخول آمن",
+    title: "مرحبًا بعودتك.",
+    description: "سجّل الدخول لإدارة متجرك وعملياتك اليومية.",
+    submit: "تسجيل الدخول إلى مساحة العمل",
   },
   forgot: {
-    eyebrow: "ACCOUNT RECOVERY",
-    title: "Forgot your password?",
+    eyebrow: "استعادة الحساب",
+    title: "هل نسيت كلمة المرور؟",
     description:
-      "Enter your email address and we'll send you instructions to reset your password.",
-    submit: "Send reset link",
+      "أدخل بريدك الإلكتروني وسنرسل لك تعليمات لإعادة تعيين كلمة المرور.",
+    submit: "إرسال رابط إعادة التعيين",
   },
   reset: {
-    eyebrow: "ACCOUNT RECOVERY",
-    title: "Create a new password.",
-    description:
-      "Choose a secure password to regain access to your workspace.",
-    submit: "Reset password",
+    eyebrow: "استعادة الحساب",
+    title: "إنشاء كلمة مرور جديدة.",
+    description: "اختر كلمة مرور قوية لاستعادة الوصول إلى مساحة عملك.",
+    submit: "إعادة تعيين كلمة المرور",
   },
   activate: {
-    eyebrow: "GETTING STARTED",
-    title: "Welcome to the team.",
-    description:
-      "Create a secure password to activate your account and access your workspace.",
-    submit: "Activate account",
+    eyebrow: "البدء الآن",
+    title: "مرحبًا بك في الفريق.",
+    description: "أنشئ كلمة مرور قوية لتفعيل حسابك والوصول إلى مساحة عملك.",
+    submit: "تفعيل الحساب",
   },
 } as const;
 
@@ -91,18 +88,18 @@ const isStrongPassword = (password: string) => {
 const BRAND_FEATURES = [
   {
     icon: PackageCheck,
-    label: "Orders",
-    description: "Stay organized",
+    label: "الطلبات",
+    description: "حافظ على التنظيم",
   },
   {
     icon: Boxes,
-    label: "Inventory",
-    description: "Stay in control",
+    label: "المخزون",
+    description: "حافظ على السيطرة",
   },
   {
     icon: ChartNoAxesCombined,
-    label: "Insights",
-    description: "Stay informed",
+    label: "الرؤى",
+    description: "كن على اطّلاع دائم",
   },
 ];
 
@@ -150,7 +147,7 @@ function BrandPanel() {
           </p>
 
           <p className="mt-1 text-[9px] font-semibold tracking-[0.22em] text-[#829193]">
-            OPERATIONS STUDIO
+            استوديو العمليات
           </p>
         </div>
       </div>
@@ -162,68 +159,64 @@ function BrandPanel() {
 
         <div className="mb-8 inline-flex items-center gap-2 rounded-full border border-[#D3E5DB] bg-white/55 px-4 py-2 text-[10px] font-semibold tracking-[0.13em] text-[#24655F]">
           <span className="h-1.5 w-1.5 rounded-full bg-[#538B7E]" />
-          YOUR BUSINESS, ORGANIZED
+          أعمالك، منظّمة
         </div>
 
         {/* ==================== Heading ==================== */}
 
         <h1 className="text-[clamp(46px,4.5vw,76px)] font-medium leading-[1.09] tracking-[-0.055em] text-[#2D5752]">
-          Everything
+          كل شيء
           <br />
-          in its place.
+          في مكانه.
           <br />
-
           <span className="font-serif font-normal italic text-[#538B7E]">
-            All in one view.
+            بنظرة واحدة.
           </span>
         </h1>
 
         {/* ==================== Description ==================== */}
 
         <p className="mt-8 max-w-[400px] text-[14px] leading-8 text-[#77958B]">
-          A thoughtful workspace for managing your orders,
-          inventory, sales and team with clarity and confidence.
+          مساحة عمل مدروسة لإدارة طلباتك ومخزونك ومبيعاتك وفريقك بوضوح وثقة.
         </p>
 
         {/* ==================== Feature Cards ==================== */}
 
         <div className="mt-12 grid max-w-[470px] grid-cols-3 gap-3">
-          {BRAND_FEATURES.map(
-            ({ icon: Icon, label, description }) => (
-              <div
-                key={label}
-                className="group rounded-xl border border-[#D8E7DF] bg-white/55 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#BED7CB] hover:bg-white/85 hover:shadow-[0_8px_24px_rgba(45,87,82,0.06)]"
-              >
-                <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCEAE2] bg-[#F2F8F4] text-[#538B7E] transition-colors group-hover:bg-[#E5F1EA] group-hover:text-[#24655F]">
-                  <Icon size={19} strokeWidth={1.7} />
-                </div>
-
-                <p className="text-[12px] font-semibold text-[#2D5752]">
-                  {label}
-                </p>
-
-                <p className="mt-1 text-[10px] leading-4 text-[#829B90]">
-                  {description}
-                </p>
+          {BRAND_FEATURES.map(({ icon: Icon, label, description }) => (
+            <div
+              key={label}
+              className="group rounded-xl border border-[#D8E7DF] bg-white/55 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#BED7CB] hover:bg-white/85 hover:shadow-[0_8px_24px_rgba(45,87,82,0.06)]"
+            >
+              <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-[#DCEAE2] bg-[#F2F8F4] text-[#538B7E] transition-colors group-hover:bg-[#E5F1EA] group-hover:text-[#24655F]">
+                <Icon size={19} strokeWidth={1.7} />
               </div>
-            ),
-          )}
+
+              <p className="text-[12px] font-semibold text-[#2D5752]">
+                {label}
+              </p>
+
+              <p className="mt-1 text-[10px] leading-4 text-[#829B90]">
+                {description}
+              </p>
+            </div>
+          ))}
         </div>
       </div>
 
       {/* ==================== Brand Footer ==================== */}
 
       <div className="relative z-10 flex items-center justify-between gap-4 border-t border-[#D7E5DC] pt-6">
-        <span className="text-[10px] font-medium tracking-[0.12em] text-[#829B90]">
+        <span
+          dir="ltr"
+          className="text-[10px] font-medium tracking-[0.12em] text-[#829B90]"
+        >
           © {new Date().getFullYear()} SINUORA
         </span>
 
         <span className="flex items-center gap-2 text-[10px] text-[#77958B]">
-          <ShieldCheck
-            size={15}
-            className="text-[#538B7E]"
-          />
-          Internal workspace
+          <ShieldCheck size={15} className="text-[#538B7E]" />
+          مساحة عمل داخلية
         </span>
       </div>
     </aside>
@@ -259,8 +252,7 @@ function AuthInput({
 }: AuthInputProps) {
   const [showPassword, setShowPassword] = useState(false);
 
-  const actualType =
-    passwordToggle && showPassword ? "text" : type;
+  const actualType = passwordToggle && showPassword ? "text" : type;
 
   return (
     <div className="space-y-2">
@@ -286,7 +278,7 @@ function AuthInput({
           autoComplete={autoComplete}
           disabled={disabled}
           required
-          className="h-[50px] w-full rounded-xl border border-[#DDE9E2] bg-white px-4 pr-12 text-[13px] text-[#2D5752] outline-none transition-all duration-200 placeholder:text-[#9CAE9F] hover:border-[#BFD5C9] focus:border-[#538B7E] focus:ring-4 focus:ring-[#538B7E]/10 disabled:cursor-not-allowed disabled:bg-[#F8FAF9] disabled:opacity-60"
+          className="h-[50px] w-full rounded-xl border border-[#DDE9E2] bg-white ps-4 pe-12 text-[13px] text-[#2D5752] outline-none transition-all duration-200 placeholder:text-[#9CAE9F] hover:border-[#BFD5C9] focus:border-[#538B7E] focus:ring-4 focus:ring-[#538B7E]/10 disabled:cursor-not-allowed disabled:bg-[#F8FAF9] disabled:opacity-60"
         />
 
         {/* ==================== Password Visibility ==================== */}
@@ -297,10 +289,10 @@ function AuthInput({
             onClick={() => setShowPassword((prev) => !prev)}
             disabled={disabled}
             aria-label={
-              showPassword ? "Hide password" : "Show password"
+              showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"
             }
             aria-pressed={showPassword}
-            className="absolute right-4 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-md text-[#91A79B] transition-colors hover:text-[#24655F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#538B7E] disabled:cursor-not-allowed"
+            className="absolute end-4 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-md text-[#91A79B] transition-colors hover:text-[#24655F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#538B7E] disabled:cursor-not-allowed"
           >
             {showPassword ? (
               <EyeOff size={17} strokeWidth={1.8} />
@@ -316,9 +308,7 @@ function AuthInput({
 
 // ==================== Main Auth Page ====================
 
-export default function AuthPage({
-  mode = "login",
-}: AuthPageProps) {
+export default function AuthPage({ mode = "login" }: AuthPageProps) {
   const auth = useAuth();
   const navigate = useNavigate();
   const params = useParams();
@@ -341,10 +331,7 @@ export default function AuthPage({
 
   // ==================== Update Form Field ====================
 
-  const updateField = (
-    field: keyof AuthFormValues,
-    value: string,
-  ) => {
+  const updateField = (field: keyof AuthFormValues, value: string) => {
     setValues((prev) => ({
       ...prev,
       [field]: value,
@@ -355,9 +342,7 @@ export default function AuthPage({
 
   // ==================== Authentication Submit ====================
 
-  const handleSubmit = async (
-    event: FormEvent<HTMLFormElement>,
-  ) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (loading) return;
@@ -369,10 +354,7 @@ export default function AuthPage({
       // ==================== Login ====================
 
       if (mode === "login") {
-        await auth.login(
-          values.email.trim(),
-          values.password,
-        );
+        await auth.login(values.email.trim(), values.password);
 
         navigate("/", { replace: true });
         return;
@@ -390,7 +372,7 @@ export default function AuthPage({
 
         setMessage(
           result.message ||
-            "If this email is registered, password reset instructions will be sent.",
+            "إذا كان هذا البريد الإلكتروني مسجلاً، سيتم إرسال تعليمات إعادة تعيين كلمة المرور إليه.",
         );
 
         return;
@@ -400,24 +382,21 @@ export default function AuthPage({
 
       if (!isStrongPassword(values.newPassword)) {
         throw new Error(
-          "Password must contain 8–128 characters, uppercase and lowercase letters, a number and a special character.",
+          "يجب أن تتكون كلمة المرور من 8 إلى 128 حرفًا، وتحتوي على حروف كبيرة وصغيرة ورقم ورمز خاص.",
         );
       }
 
-      if (
-        values.newPassword !== values.confirmPassword
-      ) {
-        throw new Error("Passwords do not match.");
+      if (values.newPassword !== values.confirmPassword) {
+        throw new Error("كلمتا المرور غير متطابقتين.");
       }
 
       // ==================== Get Token ====================
 
-      const token =
-        params.token || search.get("token");
+      const token = params.token || search.get("token");
 
       if (!token) {
         throw new Error(
-          "This link is incomplete. Open the original link from your email.",
+          "هذا الرابط غير مكتمل. افتح الرابط الأصلي من بريدك الإلكتروني.",
         );
       }
 
@@ -435,32 +414,23 @@ export default function AuthPage({
           },
         );
 
-        setMessage(
-          result.message ||
-            "Your password has been reset successfully.",
-        );
+        setMessage(result.message || "تمت إعادة تعيين كلمة المرور بنجاح.");
 
         return;
       }
 
       // ==================== Activate Account ====================
 
-      const result = await api(
-        "/users/activate-account",
-        {
-          method: "POST",
-          body: {
-            token,
-            password: values.newPassword,
-            confirmPassword: values.confirmPassword,
-          },
+      const result = await api("/users/activate-account", {
+        method: "POST",
+        body: {
+          token,
+          password: values.newPassword,
+          confirmPassword: values.confirmPassword,
         },
-      );
+      });
 
-      setMessage(
-        result.message ||
-          "Your account has been activated successfully.",
-      );
+      setMessage(result.message || "تم تفعيل حسابك بنجاح.");
     } catch (err) {
       setError(err);
     } finally {
@@ -516,7 +486,7 @@ export default function AuthPage({
             </p>
 
             <p className="mt-1 text-[8px] font-semibold tracking-[0.2em] text-[#829193]">
-              OPERATIONS STUDIO
+              استوديو العمليات
             </p>
           </div>
         </div>
@@ -529,10 +499,7 @@ export default function AuthPage({
 
             <div className="mb-9">
               <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-xl border border-[#DCE9E1] bg-[#EDF5F1] text-[#24655F]">
-                <LockKeyhole
-                  size={20}
-                  strokeWidth={1.7}
-                />
+                <LockKeyhole size={20} strokeWidth={1.7} />
               </div>
 
               <p className="mb-3 text-[10px] font-bold tracking-[0.18em] text-[#538B7E]">
@@ -556,10 +523,7 @@ export default function AuthPage({
                 className="rounded-xl border border-[#D4E9DC] bg-[#EEF8F2] p-5"
               >
                 <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-[#DDF0E4] text-[#3B8168]">
-                  <CheckCircle2
-                    size={21}
-                    strokeWidth={1.8}
-                  />
+                  <CheckCircle2 size={21} strokeWidth={1.8} />
                 </div>
 
                 <p className="text-[13px] leading-6 text-[#3B8168]">
@@ -570,31 +534,25 @@ export default function AuthPage({
                   to="/login"
                   className="mt-5 inline-flex items-center gap-2 text-[12px] font-semibold text-[#24655F] transition-colors hover:text-[#2D5752] hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#538B7E]"
                 >
-                  Back to sign in
+                  العودة إلى تسجيل الدخول
                   <ArrowRight size={15} />
                 </Link>
               </div>
             ) : (
               /* ==================== Auth Form ==================== */
 
-              <form
-                onSubmit={handleSubmit}
-                className="space-y-5"
-              >
+              <form onSubmit={handleSubmit} className="space-y-5">
                 {/* ==================== Email Field ==================== */}
 
-                {(mode === "login" ||
-                  mode === "forgot") && (
+                {(mode === "login" || mode === "forgot") && (
                   <AuthInput
                     id="email"
-                    label="Email address"
+                    label="البريد الإلكتروني"
                     type="email"
                     placeholder="name@example.com"
                     autoComplete="email"
                     value={values.email}
-                    onChange={(value) =>
-                      updateField("email", value)
-                    }
+                    onChange={(value) => updateField("email", value)}
                     disabled={loading}
                   />
                 )}
@@ -605,24 +563,22 @@ export default function AuthPage({
                   <div>
                     <AuthInput
                       id="password"
-                      label="Password"
+                      label="كلمة المرور"
                       type="password"
-                      placeholder="Enter your password"
+                      placeholder="أدخل كلمة المرور"
                       autoComplete="current-password"
                       passwordToggle
                       value={values.password}
-                      onChange={(value) =>
-                        updateField("password", value)
-                      }
+                      onChange={(value) => updateField("password", value)}
                       disabled={loading}
                     />
 
-                    <div className="mt-3 text-right">
+                    <div className="mt-3 text-end">
                       <Link
                         to="/forgot-password"
                         className="text-[12px] font-medium text-[#24655F] transition-colors hover:text-[#538B7E] hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#538B7E]"
                       >
-                        Forgot password?
+                        هل نسيت كلمة المرور؟
                       </Link>
                     </div>
                   </div>
@@ -630,36 +586,30 @@ export default function AuthPage({
 
                 {/* ==================== New Password Fields ==================== */}
 
-                {(mode === "reset" ||
-                  mode === "activate") && (
+                {(mode === "reset" || mode === "activate") && (
                   <>
                     <AuthInput
                       id="newPassword"
-                      label="New password"
+                      label="كلمة المرور الجديدة"
                       type="password"
-                      placeholder="Create a strong password"
+                      placeholder="أنشئ كلمة مرور قوية"
                       autoComplete="new-password"
                       passwordToggle
                       value={values.newPassword}
-                      onChange={(value) =>
-                        updateField("newPassword", value)
-                      }
+                      onChange={(value) => updateField("newPassword", value)}
                       disabled={loading}
                     />
 
                     <AuthInput
                       id="confirmPassword"
-                      label="Confirm password"
+                      label="تأكيد كلمة المرور"
                       type="password"
-                      placeholder="Confirm your new password"
+                      placeholder="أكّد كلمة المرور الجديدة"
                       autoComplete="new-password"
                       passwordToggle
                       value={values.confirmPassword}
                       onChange={(value) =>
-                        updateField(
-                          "confirmPassword",
-                          value,
-                        )
+                        updateField("confirmPassword", value)
                       }
                       disabled={loading}
                     />
@@ -667,9 +617,8 @@ export default function AuthPage({
                     {/* ==================== Password Hint ==================== */}
 
                     <p className="text-[11px] leading-5 text-[#829B90]">
-                      Use 8–128 characters with uppercase,
-                      lowercase, a number and a special
-                      character.
+                      استخدم 8 إلى 128 حرفًا تتضمن حروفًا كبيرة وصغيرة ورقمًا
+                      ورمزًا خاصًا.
                     </p>
                   </>
                 )}
@@ -677,10 +626,7 @@ export default function AuthPage({
                 {/* ==================== Error State ==================== */}
 
                 {error != null && (
-                  <div
-                    role="alert"
-                    aria-live="assertive"
-                  >
+                  <div role="alert" aria-live="assertive">
                     <ErrorBox error={error} />
                   </div>
                 )}
@@ -694,11 +640,8 @@ export default function AuthPage({
                 >
                   {loading ? (
                     <>
-                      <Loader2
-                        size={17}
-                        className="animate-spin"
-                      />
-                      Processing...
+                      <Loader2 size={17} className="animate-spin" />
+                      جارٍ المعالجة...
                     </>
                   ) : (
                     <>
@@ -706,6 +649,7 @@ export default function AuthPage({
                       <ArrowRight
                         size={17}
                         strokeWidth={1.8}
+                        className="rotate-180"
                       />
                     </>
                   )}
@@ -723,7 +667,7 @@ export default function AuthPage({
                   <div className="absolute inset-x-0 h-px bg-[#E5EEE8]" />
 
                   <span className="relative bg-white px-4 text-[10px] text-[#91A79B]">
-                    Or explore without signing in
+                    أو استكشف التطبيق بدون تسجيل الدخول
                   </span>
                 </div>
 
@@ -735,15 +679,12 @@ export default function AuthPage({
                   disabled={loading}
                   className="flex h-[49px] w-full items-center justify-center gap-2 rounded-xl border border-[#D7E6DC] bg-[#EDF5F1] text-[12px] font-semibold text-[#24655F] transition-all duration-200 hover:border-[#BFD8C9] hover:bg-[#E3F0E8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#538B7E] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Explore design preview
-                  <ArrowUpRight
-                    size={16}
-                    strokeWidth={1.8}
-                  />
+                  استكشاف معاينة التصميم
+                  <ArrowUpRight size={16} strokeWidth={1.8} />
                 </button>
 
                 <p className="mt-3 text-center text-[10px] text-[#93A39D]">
-                  Sample data only. No account required.
+                  بيانات تجريبية فقط. لا حاجة إلى حساب.
                 </p>
               </div>
             )}
@@ -755,11 +696,8 @@ export default function AuthPage({
                 to="/login"
                 className="mt-8 inline-flex items-center gap-2 text-[12px] font-medium text-[#24655F] transition-colors hover:text-[#538B7E] hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#538B7E]"
               >
-                <ArrowRight
-                  size={15}
-                  className="rotate-180"
-                />
-                Back to sign in
+                <ArrowRight size={15} />
+                العودة إلى تسجيل الدخول
               </Link>
             )}
 
@@ -773,27 +711,20 @@ export default function AuthPage({
 
             {/* ==================== Preview Error ==================== */}
 
-            {mode === "login" &&
-              error != null &&
-              message === "" && (
-                <div className="mt-3">
-                  {/* Errors are displayed inside the form */}
-                </div>
-              )}
+            {mode === "login" && error != null && message === "" && (
+              <div className="mt-3">
+                {/* Errors are displayed inside the form */}
+              </div>
+            )}
           </div>
         </div>
 
         {/* ==================== Form Footer ==================== */}
 
         <footer className="flex flex-wrap items-center justify-center gap-2 text-center text-[10px] text-[#93A39D]">
-          <ShieldCheck
-            size={14}
-            className="text-[#538B7E]"
-          />
+          <ShieldCheck size={14} className="text-[#538B7E]" />
 
-          <span>
-            Authorized personnel only · SINUORA Workspace
-          </span>
+          <span>للموظفين المخوّلين فقط · مساحة عمل SINUORA</span>
         </footer>
       </section>
     </main>

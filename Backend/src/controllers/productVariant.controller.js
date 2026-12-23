@@ -1,7 +1,15 @@
 const catalog = require("../helpers/catalog.helper");
+const incomingInventory = require("../helpers/incomingInventory.helper");
 const Product = require("../models/product.model");
 
 const ProductVariant = require("../models/productVariant.model");
+
+// ==================== Attach Incoming Summary ====================
+// Section 4 - "Incoming Quantity", "Pre-Reserved Quantity", "Available for
+// Pre-Order" and "Estimated Arrival Date" columns, derived from
+// IncomingBatch records rather than stored on the variant itself.
+
+const attachIncomingSummary = (variants) => incomingInventory.attachSummaryToVariants(variants);
 
 const { buildPagination, buildPaginationResponse } = require("../helpers/pagination.helper");
 
@@ -14,16 +22,42 @@ class ProductVariantController {
   // ==================== Create Product Variant ====================
 
   createProductVariant = async (req, res) => {
-    const { product, color, size, sku } = req.body;
-    const variant = await catalog.createVariant({ product, color, size, ...(sku && { sku }) });
-    await variant.populate("product", "name modelCode brand category images isActive");
-    return res.status(201).json({ success: true, data: { variant } });
+    const { product, color, size, quantity, imageId, incomingQuantity, estimatedArrivalDate, incomingNotes } = req.body;
+    const variant = await catalog.createVariant(
+      { product, color, size, quantity, imageId, incomingQuantity, estimatedArrivalDate, incomingNotes },
+      { performedBy: req.user._id },
+    );
+    await variant.populate("product", "name modelCode brand category images primaryImageId isActive");
+    return res.status(201).json({ success: true, data: { variant: await attachIncomingSummary(variant) } });
+  };
+
+  // ==================== Create Product Variants In Bulk ====================
+
+  createProductVariantsBulk = async (req, res) => {
+    const { product, color, sizes, imageId } = req.body;
+    const variants = await catalog.createVariantsBulk(
+      {
+        product,
+        color,
+        sizes: sizes.map(({ size, quantity, incomingQuantity, estimatedArrivalDate, incomingNotes }) => ({
+          size,
+          quantity: quantity ?? 0,
+          incomingQuantity: incomingQuantity ?? 0,
+          estimatedArrivalDate,
+          incomingNotes,
+        })),
+        imageId,
+      },
+      { performedBy: req.user._id },
+    );
+    await ProductVariant.populate(variants, { path: "product", select: "name modelCode brand category images primaryImageId isActive" });
+    return res.status(201).json({ success: true, message: "تم إنشاء الأصناف بنجاح", data: { variants: await attachIncomingSummary(variants) } });
   };
 
   // ==================== Get Product Variants ====================
 
   getProductVariants = async (req, res) => {
-    const { page = 1, limit = 20, product, color, size, isActive } = (req.validatedQuery || {});
+    const { page = 1, limit = 20, product, color, size, sku, isActive } = (req.validatedQuery || {});
 
     // ==================== Build Filter ====================
 
@@ -44,6 +78,13 @@ class ProductVariantController {
       filter.size = size;
     }
 
+    if (sku) {
+      filter.sku = {
+        $regex: escapeRegex(sku),
+        $options: "i",
+      };
+    }
+
     if (isActive !== undefined) {
       filter.isActive = isActive;
     }
@@ -58,7 +99,7 @@ class ProductVariantController {
       ProductVariant.find(filter)
         .populate({
           path: "product",
-          select: "name modelCode brand category images isActive",
+          select: "name modelCode brand category images primaryImageId isActive",
         })
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -71,11 +112,11 @@ class ProductVariantController {
 
     return res.status(200).json({
       success: true,
-      message: "Product variants retrieved successfully",
+      message: "تم جلب أصناف المنتج بنجاح",
       results: variants.length,
       pagination: buildPaginationResponse(page, limit, totalVariants),
       data: {
-        variants,
+        variants: await attachIncomingSummary(variants),
       },
     });
   };
@@ -90,7 +131,7 @@ class ProductVariantController {
     if (!product) {
       return res.status(404).json({
         success: false,
-        message: "Product not found",
+        message: "المنتج غير موجود",
       });
     }
 
@@ -99,7 +140,7 @@ class ProductVariantController {
     })
       .populate({
         path: "product",
-        select: "name modelCode brand category images isActive",
+        select: "name modelCode brand category images primaryImageId isActive",
       })
       .sort({
         color: 1,
@@ -109,10 +150,10 @@ class ProductVariantController {
 
     return res.status(200).json({
       success: true,
-      message: "Product variants retrieved successfully",
+      message: "تم جلب أصناف المنتج بنجاح",
       results: variants.length,
       data: {
-        variants,
+        variants: await attachIncomingSummary(variants),
       },
     });
   };
@@ -124,21 +165,21 @@ class ProductVariantController {
 
     const variant = await ProductVariant.findById(id).populate({
       path: "product",
-      select: "name modelCode brand category images isActive",
+      select: "name modelCode brand category images primaryImageId isActive",
     });
 
     if (!variant) {
       return res.status(404).json({
         success: false,
-        message: "Product variant not found",
+        message: "صنف المنتج غير موجود",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Product variant retrieved successfully",
+      message: "تم جلب صنف المنتج بنجاح",
       data: {
-        variant,
+        variant: await attachIncomingSummary(variant),
       },
     });
   };
@@ -146,10 +187,21 @@ class ProductVariantController {
   // ==================== Update Product Variant ====================
 
   updateProductVariant = async (req, res) => {
-    const { color, size, sku } = req.body;
-    const variant = await catalog.updateVariant(req.params.id, { color, size, sku });
-    await variant.populate("product", "name modelCode brand category images isActive");
-    return res.json({ success: true, data: { variant } });
+    const { color, size, quantity, expectedStockQuantity, imageId } = req.body;
+    const variant = await catalog.updateVariant(
+      req.params.id,
+      { color, size, quantity, expectedStockQuantity, imageId },
+      { performedBy: req.user._id },
+    );
+    await variant.populate("product", "name modelCode brand category images primaryImageId isActive");
+    return res.json({ success: true, data: { variant: await attachIncomingSummary(variant) } });
+  };
+
+  // ==================== Delete Product Variant ====================
+
+  deleteProductVariant = async (req, res) => {
+    const variant = await catalog.deleteVariant(req.params.id);
+    return res.json({ success: true, message: "تم حذف الصنف نهائيًا", data: { variant } });
   };
 
   // ==================== Archive Product Variant ====================

@@ -21,6 +21,19 @@ router.get("/overview", [role(["superadmin", "manager", "saler", "follow-up"])],
 
 router.get("/sales-charts", [role(["superadmin", "manager", "saler", "follow-up"])], salesChartsValidation, asyncHandler(dashboardController.getSalesCharts));
 
+// ==================== Governorate Distribution ====================
+// Same from/to shape and permission set as /overview - reuses its
+// validation rather than duplicating the identical from/to date rules.
+
+router.get("/governorate-distribution", [role(["superadmin", "manager", "saler", "follow-up"])], dashboardOverviewValidation, asyncHandler(dashboardController.getGovernorateDistribution));
+
+// ==================== Employee Performance ====================
+// Open to all 4 roles at the route level (same from/to shape as /overview)
+// - the helper itself withholds the actual data (returns null) for a
+// non-admin, same pattern as getOverview's own inventory/low-stock figures.
+
+router.get("/employee-performance", [role(["superadmin", "manager", "saler", "follow-up"])], dashboardOverviewValidation, asyncHandler(dashboardController.getEmployeePerformance));
+
 // ==================== Export Router ====================
 
 module.exports = router;

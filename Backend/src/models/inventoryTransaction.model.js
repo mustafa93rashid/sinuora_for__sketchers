@@ -24,6 +24,7 @@ const inventoryTransactionSchema = new mongoose.Schema(
         "RESERVE",
         "RELEASE_RESERVE",
         "SALE",
+        "SALE_REVERSAL",
         "RETURN",
         "QUARANTINE_RETURN",
         "ADJUSTMENT",
@@ -64,6 +65,16 @@ const inventoryTransactionSchema = new mongoose.Schema(
     order: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Order",
+      default: null,
+      index: true,
+    },
+
+    // Set only on an IN movement produced by receiving an incoming batch
+    // (section 6 - "associate the inventory movement with the incoming
+    // batch"). Never set for any other movement type.
+    incomingBatch: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "IncomingBatch",
       default: null,
       index: true,
     },

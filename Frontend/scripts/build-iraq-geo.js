@@ -1,0 +1,182 @@
+const fs = require("fs");
+
+const SRC = process.argv[2];
+const OUT = process.argv[3];
+
+const data = JSON.parse(fs.readFileSync(SRC, "utf8"));
+
+// English shapeName (geoBoundaries) -> canonical Arabic governorate name
+// (Backend/src/config/governorates.js / Frontend/src/lib/governorates.ts).
+const NAME_MAP = {
+  "Al-Anbar": "الأنبار",
+  Karbala: "كربلاء",
+  "An-Najaf": "النجف",
+  Babil: "بابل",
+  Baghdad: "بغداد",
+  "Al-Qadisiyah": "القادسية",
+  "Al-Muthanna": "المثنى",
+  "Dhi Qar": "ذي قار",
+  "Al-Basrah": "البصرة",
+  Maysan: "ميسان",
+  Wasit: "واسط",
+  Ninawa: "نينوى",
+  Dohuk: "دهوك",
+  "Salah al-Din": "صلاح الدين",
+  Diyala: "ديالى",
+  Kirkuk: "كركوك",
+  Erbil: "أربيل",
+  "Al-Sulaimaniyah": "السليمانية",
+};
+
+// ==================== Bounding Box ====================
+
+let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+for (const f of data.features) {
+  const rings = f.geometry.type === "Polygon" ? f.geometry.coordinates : f.geometry.coordinates.flat();
+  for (const ring of rings) {
+    for (const [lon, lat] of ring) {
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+  }
+}
+
+const centerLat = (minLat + maxLat) / 2;
+const cosCenter = Math.cos((centerLat * Math.PI) / 180);
+
+// Equirectangular projection (x scaled by cos(centerLat) to avoid east-west
+// stretch) - adequate at this scale/latitude span for a single-country
+// inset map, no need for a full Mercator/d3-geo dependency.
+function project(lon, lat) {
+  return [lon * cosCenter, -lat];
+}
+
+let px0 = Infinity, px1 = -Infinity, py0 = Infinity, py1 = -Infinity;
+for (const f of data.features) {
+  const rings = f.geometry.type === "Polygon" ? f.geometry.coordinates : f.geometry.coordinates.flat();
+  for (const ring of rings) {
+    for (const [lon, lat] of ring) {
+      const [x, y] = project(lon, lat);
+      if (x < px0) px0 = x;
+      if (x > px1) px1 = x;
+      if (y < py0) py0 = y;
+      if (y > py1) py1 = y;
+    }
+  }
+}
+
+const WIDTH = 640;
+const PAD = 14;
+const scale = (WIDTH - PAD * 2) / (px1 - px0);
+const HEIGHT = Math.round((py1 - py0) * scale + PAD * 2);
+
+function toScreen(lon, lat) {
+  const [x, y] = project(lon, lat);
+  return [
+    Number((PAD + (x - px0) * scale).toFixed(2)),
+    Number((PAD + (y - py0) * scale).toFixed(2)),
+  ];
+}
+
+// ==================== Build Paths + Centroids ====================
+// Centroid via the standard polygon-area-weighted formula (shoelace-based),
+// on the already-projected screen coordinates - gives a visually better
+// label anchor than a bounding-box center for elongated/notched shapes.
+
+function ringCentroid(points) {
+  let area = 0, cx = 0, cy = 0;
+  for (let i = 0; i < points.length - 1; i++) {
+    const [x0, y0] = points[i];
+    const [x1, y1] = points[i + 1];
+    const cross = x0 * y1 - x1 * y0;
+    area += cross;
+    cx += (x0 + x1) * cross;
+    cy += (y0 + y1) * cross;
+  }
+  area *= 0.5;
+  if (Math.abs(area) < 1e-9) {
+    const n = points.length - 1;
+    const sum = points.slice(0, n).reduce((a, [x, y]) => [a[0] + x, a[1] + y], [0, 0]);
+    return [sum[0] / n, sum[1] / n];
+  }
+  return [cx / (6 * area), cy / (6 * area)];
+}
+
+const shapes = [];
+for (const f of data.features) {
+  const arabicName = NAME_MAP[f.properties.shapeName];
+  if (!arabicName) throw new Error(`No Arabic mapping for shapeName "${f.properties.shapeName}"`);
+
+  const polygons = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+
+  let pathD = "";
+  let largestRing = null;
+  let largestArea = -1;
+
+  for (const polygon of polygons) {
+    for (let ringIndex = 0; ringIndex < polygon.length; ringIndex++) {
+      const ring = polygon[ringIndex];
+      const screenPoints = ring.map(([lon, lat]) => toScreen(lon, lat));
+      pathD += `M${screenPoints.map(([x, y]) => `${x},${y}`).join("L")}Z`;
+
+      if (ringIndex === 0) {
+        let area = 0;
+        for (let i = 0; i < screenPoints.length - 1; i++) {
+          area += screenPoints[i][0] * screenPoints[i + 1][1] - screenPoints[i + 1][0] * screenPoints[i][1];
+        }
+        area = Math.abs(area / 2);
+        if (area > largestArea) {
+          largestArea = area;
+          largestRing = screenPoints;
+        }
+      }
+    }
+  }
+
+  const [cx, cy] = ringCentroid(largestRing);
+
+  shapes.push({
+    name: arabicName,
+    path: pathD,
+    cx: Number(cx.toFixed(1)),
+    cy: Number(cy.toFixed(1)),
+  });
+}
+
+// Halabja (Iraq's 19th governorate, separated from Sulaymaniyah by law in
+// April 2025) has no published boundary polygon in any public dataset yet -
+// every source still draws it as part of Sulaymaniyah. Rather than fabricate
+// a boundary, it's placed as an accurately-geocoded point marker (Halabja
+// city centre) in the same projected coordinate space as the 18 real
+// polygons above.
+const [halabjaX, halabjaY] = toScreen(45.9864, 35.1808);
+
+const out = `// AUTO-GENERATED by scratchpad/build-iraq-geo.js from geoBoundaries' Iraq
+// ADM1 dataset (CC0 1.0): https://www.geoboundaries.org/ (IRQ/ADM1, 2022
+// build). Equirectangular projection, centered/scaled to this fixed
+// viewBox - do not hand-edit; regenerate from the source GeoJSON instead.
+//
+// Halabja (19th governorate, legally separated from Sulaymaniyah in April
+// 2025) has no published boundary polygon anywhere yet - every public
+// dataset, including this one, still draws it as part of Sulaymaniyah.
+// IRAQ_GOVERNORATE_SHAPES therefore only has 18 entries; HALABJA_MARKER is
+// a real geocoded point (Halabja city centre) for the 19th.
+
+export interface GovernorateShape {
+  name: string;
+  path: string;
+  cx: number;
+  cy: number;
+}
+
+export const IRAQ_MAP_VIEWBOX = "0 0 ${WIDTH} ${HEIGHT}";
+
+export const IRAQ_GOVERNORATE_SHAPES: GovernorateShape[] = ${JSON.stringify(shapes)};
+
+export const HALABJA_MARKER = { name: "حلبجة", cx: ${halabjaX}, cy: ${halabjaY} };
+`;
+
+fs.writeFileSync(OUT, out);
+console.log(`Wrote ${shapes.length} shapes, viewBox 0 0 ${WIDTH} ${HEIGHT}, ${out.length} chars -> ${OUT}`);

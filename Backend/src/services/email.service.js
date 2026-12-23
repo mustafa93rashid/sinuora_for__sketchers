@@ -68,26 +68,26 @@ const sendEmail = async ({ to, subject, text, html, replyTo }) => {
 const verifyEmailConnection = async () => {
   await transporter.verify();
 
-  console.log("Email server connected successfully");
+  console.log("تم الاتصال بخادم البريد الإلكتروني بنجاح");
 };
 
 // ==================== Send Password Reset Email ====================
 
 const sendPasswordResetEmail = async ({ to, fullName, resetUrl }) => {
-  const subject = "Reset Your SINUORA Password";
+  const subject = "إعادة تعيين كلمة مرور SINUORA";
 
   const text = `
-Hello ${fullName || "User"},
+مرحبًا ${fullName || "مستخدم"}،
 
-We received a request to reset your SINUORA account password.
+تلقينا طلبًا لإعادة تعيين كلمة مرور حساب SINUORA الخاص بك.
 
-Reset your password using this link:
+أعد تعيين كلمة المرور باستخدام هذا الرابط:
 
 ${resetUrl}
 
-This link expires in 15 minutes.
+تنتهي صلاحية هذا الرابط خلال 15 دقيقة.
 
-If you did not request this action, you can safely ignore this email.
+إذا لم تطلب هذا الإجراء، يمكنك تجاهل هذا البريد الإلكتروني بأمان.
   `.trim();
 
   const html = createPasswordResetTemplate({
@@ -147,28 +147,28 @@ const sendPasswordChangeVerificationEmail = async ({
   fullName,
   verificationCode,
 }) => {
-  const subject = "Confirm Your SINUORA Password Change";
+  const subject = "تأكيد تغيير كلمة مرور SINUORA";
 
   const text = `
-Hello ${fullName || "User"},
+مرحبًا ${fullName || "مستخدم"}،
 
-Your password change verification code is:
+رمز التحقق لتغيير كلمة المرور هو:
 
 ${verificationCode}
 
-This code expires in 10 minutes.
+تنتهي صلاحية هذا الرمز خلال 10 دقائق.
 
-Do not share this code with anyone.
+لا تشارك هذا الرمز مع أي شخص.
     `.trim();
 
   const html = createVerificationEmailTemplate({
-    title: "Confirm Password Change",
+    title: "تأكيد تغيير كلمة المرور",
     fullName,
     description:
-      "We received a request to change your account password. Use the secure code below to confirm this action.",
+      "تلقينا طلبًا لتغيير كلمة مرور حسابك. استخدم الرمز الآمن أدناه لتأكيد هذا الإجراء.",
     verificationCode,
     expirationText:
-      "This code expires in 10 minutes. Do not share it with anyone.",
+      "تنتهي صلاحية هذا الرمز خلال 10 دقائق. لا تشاركه مع أي شخص.",
   });
 
   return sendEmail({
@@ -186,28 +186,28 @@ const sendEmailChangeVerificationEmail = async ({
   fullName,
   verificationCode,
 }) => {
-  const subject = "Confirm Your New SINUORA Email Address";
+  const subject = "تأكيد عنوان بريدك الإلكتروني الجديد في SINUORA";
 
   const text = `
-Hello ${fullName || "User"},
+مرحبًا ${fullName || "مستخدم"}،
 
-Your email change verification code is:
+رمز التحقق لتغيير البريد الإلكتروني هو:
 
 ${verificationCode}
 
-This code expires in 10 minutes.
+تنتهي صلاحية هذا الرمز خلال 10 دقائق.
 
-Do not share this code with anyone. If you did not request this change, you can safely ignore this email — your current sign-in email remains unchanged.
+لا تشارك هذا الرمز مع أي شخص. إذا لم تطلب هذا التغيير، يمكنك تجاهل هذا البريد الإلكتروني بأمان — سيبقى بريدك الحالي لتسجيل الدخول دون تغيير.
     `.trim();
 
   const html = createVerificationEmailTemplate({
-    title: "Confirm Your New Email",
+    title: "تأكيد بريدك الإلكتروني الجديد",
     fullName,
     description:
-      "We received a request to change the email address on your account to this one. Use the secure code below to confirm this address.",
+      "تلقينا طلبًا لتغيير عنوان البريد الإلكتروني في حسابك إلى هذا العنوان. استخدم الرمز الآمن أدناه لتأكيد هذا العنوان.",
     verificationCode,
     expirationText:
-      "This code expires in 10 minutes. Do not share it with anyone.",
+      "تنتهي صلاحية هذا الرمز خلال 10 دقائق. لا تشاركه مع أي شخص.",
   });
 
   return sendEmail({
@@ -221,18 +221,18 @@ Do not share this code with anyone. If you did not request this change, you can 
 // ==================== Send Account Activation Email ====================
 
 const sendAccountActivationEmail = async ({ to, fullName, activationUrl }) => {
-  const subject = "Activate Your SINUORA Account";
+  const subject = "فعّل حساب SINUORA الخاص بك";
 
   const text = `
-Hello ${fullName || "User"},
+مرحبًا ${fullName || "مستخدم"}،
 
-An administrator created a SINUORA dashboard account for you.
+أنشأ أحد المسؤولين حساب لوحة تحكم SINUORA لك.
 
-Activate your account using this link:
+فعّل حسابك باستخدام هذا الرابط:
 
 ${activationUrl}
 
-This link expires in 24 hours.
+تنتهي صلاحية هذا الرابط خلال 24 ساعة.
     `.trim();
 
   const html = createAccountActivationTemplate({

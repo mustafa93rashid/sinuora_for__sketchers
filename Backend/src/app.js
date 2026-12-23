@@ -43,6 +43,11 @@ const {
   stopMaintenance,
 } = require("./services/maintenance.service");
 
+const {
+  startAlwaseetSync,
+  stopAlwaseetSync,
+} = require("./services/alwaseetSync.service");
+
 // ==================== Application Setup ====================
 
 const app = express();
@@ -74,7 +79,7 @@ app.use(
         return callback(null, true);
       }
 
-      const error = new Error("Not allowed by CORS");
+      const error = new Error("غير مسموح بالوصول عبر CORS");
 
       error.statusCode = 403;
 
@@ -126,8 +131,8 @@ app.get("/api/health", (req, res) => {
     success: isDatabaseConnected,
 
     message: isDatabaseConnected
-      ? "Server is ready"
-      : "Database unavailable",
+      ? "الخادم جاهز"
+      : "قاعدة البيانات غير متاحة",
   });
 });
 
@@ -169,6 +174,11 @@ app.use(
   require("./routers/dashboard.routes"),
 );
 
+app.use(
+  "/api/v1/alwaseet",
+  require("./routers/alwaseet.routes"),
+);
+
 // ==================== Error Handling ====================
 
 app.use(notFound);
@@ -208,6 +218,10 @@ const start = async () => {
 
   startMaintenance();
 
+  // ==================== Start Al-Waseet Delivery Issue Sync ====================
+
+  startAlwaseetSync();
+
   console.log("Server ready");
 
   return server;
@@ -219,6 +233,10 @@ const stop = async () => {
   // ==================== Stop Maintenance ====================
 
   await stopMaintenance();
+
+  // ==================== Stop Al-Waseet Delivery Issue Sync ====================
+
+  await stopAlwaseetSync();
 
   // ==================== Close Server Connections ====================
 

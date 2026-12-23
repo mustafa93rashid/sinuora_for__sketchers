@@ -13,7 +13,7 @@ test("getDateRange returns null bounds when no from/to is given", () => {
 test("getDateRange rejects a malformed date string", () => {
   assert.throws(
     () => dashboardHelper.getDateRange({ from: "not-a-date" }),
-    (error) => error.message === "Invalid date" && error.statusCode === 400,
+    (error) => error.message === "تاريخ غير صالح" && error.statusCode === 400,
   );
 });
 
@@ -21,7 +21,7 @@ test("getDateRange rejects a start date after the end date", () => {
   assert.throws(
     () => dashboardHelper.getDateRange({ from: "2026-06-01", to: "2026-01-01" }),
     (error) =>
-      error.message === "Start date cannot exceed end date" &&
+      error.message === "لا يمكن أن يكون تاريخ البداية بعد تاريخ النهاية" &&
       error.statusCode === 400,
   );
 });
@@ -41,7 +41,7 @@ test("getDateRange rejects a range longer than 366 days", () => {
     () =>
       dashboardHelper.getDateRange({ from: "2025-01-01", to: "2026-01-02" }),
     (error) =>
-      error.message === "Date range must not exceed 366 days" &&
+      error.message === "يجب ألا يتجاوز نطاق التاريخ 366 يومًا" &&
       error.statusCode === 400,
   );
 });
@@ -173,7 +173,7 @@ test("redactSalesChartFinancials strips revenue/returnedValue everywhere for fol
 test("getChartPeriod rejects a days value outside 7 or 30", () => {
   assert.throws(
     () => dashboardHelper.getChartPeriod({ days: 14 }),
-    (error) => error.message === "days must be 7 or 30" && error.statusCode === 400,
+    (error) => error.message === "يجب أن تكون قيمة الأيام 7 أو 30" && error.statusCode === 400,
   );
 });
 
@@ -181,7 +181,7 @@ test("getChartPeriod requires both from and to when either is given", () => {
   assert.throws(
     () => dashboardHelper.getChartPeriod({ from: "2026-01-01" }),
     (error) =>
-      error.message === "Both from and to are required" &&
+      error.message === "تاريخا البداية والنهاية مطلوبان معًا" &&
       error.statusCode === 400,
   );
 });
@@ -215,6 +215,149 @@ test("getDateLabels builds consecutive calendar-day labels starting from the giv
     "2026-02-02",
     "2026-02-03",
   ]);
+});
+
+// ==================== buildGovernorateRows ====================
+
+test("buildGovernorateRows includes every canonical governorate, zero-order ones included", () => {
+  const result = dashboardHelper.buildGovernorateRows([
+    { _id: "بغداد", totalOrders: 10, deliveredOrders: 6, cancelledOrders: 1, returnedOrders: 1 },
+  ]);
+  assert.equal(result.governorates.length, 19);
+  const zeroOrderRow = result.governorates.find((g) => g.governorate === "دهوك");
+  assert.deepEqual(zeroOrderRow, {
+    governorate: "دهوك",
+    totalOrders: 0,
+    deliveredOrders: 0,
+    cancelledOrders: 0,
+    returnedOrders: 0,
+    percentage: 0,
+  });
+});
+
+test("buildGovernorateRows computes each governorate's percentage of the governorate-attributed total", () => {
+  const result = dashboardHelper.buildGovernorateRows([
+    { _id: "بغداد", totalOrders: 30, deliveredOrders: 0, cancelledOrders: 0, returnedOrders: 0 },
+    { _id: "البصرة", totalOrders: 10, deliveredOrders: 0, cancelledOrders: 0, returnedOrders: 0 },
+  ]);
+  assert.equal(result.totalOrders, 40);
+  const baghdad = result.governorates.find((g) => g.governorate === "بغداد");
+  const basra = result.governorates.find((g) => g.governorate === "البصرة");
+  assert.equal(baghdad.percentage, 75);
+  assert.equal(basra.percentage, 25);
+});
+
+test("buildGovernorateRows ranks governorates by totalOrders descending, with a stable Arabic tiebreaker", () => {
+  const result = dashboardHelper.buildGovernorateRows([
+    { _id: "بغداد", totalOrders: 5, deliveredOrders: 0, cancelledOrders: 0, returnedOrders: 0 },
+    { _id: "البصرة", totalOrders: 5, deliveredOrders: 0, cancelledOrders: 0, returnedOrders: 0 },
+  ]);
+  const leaders = result.governorates.slice(0, 2).map((g) => g.governorate);
+  assert.deepEqual(leaders, ["البصرة", "بغداد"].sort((a, b) => a.localeCompare(b, "ar")));
+});
+
+test("buildGovernorateRows reports topGovernorate/topGovernoratePercentage, null when every governorate has zero orders", () => {
+  const empty = dashboardHelper.buildGovernorateRows([]);
+  assert.equal(empty.totalOrders, 0);
+  assert.equal(empty.governoratesWithOrders, 0);
+  assert.equal(empty.topGovernorate, null);
+  assert.equal(empty.topGovernoratePercentage, 0);
+
+  const withOrders = dashboardHelper.buildGovernorateRows([
+    { _id: "النجف", totalOrders: 3, deliveredOrders: 2, cancelledOrders: 0, returnedOrders: 0 },
+  ]);
+  assert.equal(withOrders.topGovernorate, "النجف");
+  assert.equal(withOrders.topGovernoratePercentage, 100);
+  assert.equal(withOrders.governoratesWithOrders, 1);
+});
+
+test("buildGovernorateRows ignores a row keyed by a legacy/unmapped governorate value", () => {
+  // order.model.js tolerates old free-text/missing governorate values on
+  // historical orders - they have nowhere to be placed on the map, so they
+  // are excluded from both the rows and the total, not silently dropped
+  // into the wrong governorate.
+  const result = dashboardHelper.buildGovernorateRows([
+    { _id: "بغداد", totalOrders: 4, deliveredOrders: 0, cancelledOrders: 0, returnedOrders: 0 },
+    { _id: "Some Old Free-Text Value", totalOrders: 2, deliveredOrders: 0, cancelledOrders: 0, returnedOrders: 0 },
+    { _id: null, totalOrders: 1, deliveredOrders: 0, cancelledOrders: 0, returnedOrders: 0 },
+  ]);
+  assert.equal(result.totalOrders, 4);
+  assert.equal(result.governorates.length, 19);
+});
+
+// ==================== buildEmployeePerformanceRows ====================
+
+const sampleEmployees = () => [
+  { _id: "e1", fullName: "أحمد علي", role: "saler", avatar: { url: "https://cdn/e1.jpg" } },
+  { _id: "e2", fullName: "بسمة كريم", role: "follow-up", avatar: null },
+  { _id: "e3", fullName: "ثائر حسن", role: "manager", avatar: { url: null } },
+];
+
+test("buildEmployeePerformanceRows includes every employee on the roster, zero-sales ones included", () => {
+  const result = dashboardHelper.buildEmployeePerformanceRows(sampleEmployees(), [
+    { _id: "e1", unitsSold: 10, deliveredOrders: 3 },
+  ]);
+  assert.equal(result.employees.length, 3);
+  const e2 = result.employees.find((e) => e._id === "e2");
+  assert.deepEqual(e2, {
+    _id: "e2",
+    fullName: "بسمة كريم",
+    role: "follow-up",
+    avatar: null,
+    unitsSold: 0,
+    deliveredOrders: 0,
+    percentage: 0,
+  });
+});
+
+test("buildEmployeePerformanceRows reads avatar.url and falls back to null when missing", () => {
+  const result = dashboardHelper.buildEmployeePerformanceRows(sampleEmployees(), []);
+  assert.equal(result.employees.find((e) => e._id === "e1").avatar, "https://cdn/e1.jpg");
+  assert.equal(result.employees.find((e) => e._id === "e2").avatar, null);
+  assert.equal(result.employees.find((e) => e._id === "e3").avatar, null);
+});
+
+test("buildEmployeePerformanceRows ranks by unitsSold descending, with a stable Arabic name tiebreaker", () => {
+  const result = dashboardHelper.buildEmployeePerformanceRows(sampleEmployees(), [
+    { _id: "e1", unitsSold: 5, deliveredOrders: 1 },
+    { _id: "e3", unitsSold: 5, deliveredOrders: 2 },
+  ]);
+  const topTwo = result.employees.slice(0, 2).map((e) => e._id);
+  assert.deepEqual(topTwo, ["e1", "e3"]);
+});
+
+test("buildEmployeePerformanceRows computes each employee's percentage of total units sold, 0 when the total is 0", () => {
+  const zero = dashboardHelper.buildEmployeePerformanceRows(sampleEmployees(), []);
+  assert.equal(zero.totalUnitsSold, 0);
+  assert.ok(zero.employees.every((e) => e.percentage === 0));
+  assert.equal(zero.topEmployeeId, null);
+
+  const result = dashboardHelper.buildEmployeePerformanceRows(sampleEmployees(), [
+    { _id: "e1", unitsSold: 30, deliveredOrders: 4 },
+    { _id: "e3", unitsSold: 10, deliveredOrders: 2 },
+  ]);
+  assert.equal(result.totalUnitsSold, 40);
+  assert.equal(result.employees.find((e) => e._id === "e1").percentage, 75);
+  assert.equal(result.employees.find((e) => e._id === "e3").percentage, 25);
+  assert.equal(result.topEmployeeId, "e1");
+});
+
+// ==================== getEmployeePerformance (admin gate) ====================
+
+test("getEmployeePerformance returns null for a non-admin without touching the database", async () => {
+  // Cross-employee data - withheld entirely rather than scoped down, same
+  // reasoning as the comment above getEmployeePerformance itself. No DB
+  // connection exists in this unit-test process, so a non-null return here
+  // would also throw - this doubles as a guard against that mistake.
+  assert.equal(
+    await dashboardHelper.getEmployeePerformance({ role: "saler" }),
+    null,
+  );
+  assert.equal(
+    await dashboardHelper.getEmployeePerformance({ role: "follow-up" }),
+    null,
+  );
+  assert.equal(await dashboardHelper.getEmployeePerformance(undefined), null);
 });
 
 // ==================== getBaghdadDate ====================

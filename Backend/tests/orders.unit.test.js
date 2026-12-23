@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const input = require("../src/helpers/orderInput.helper");
 const Order = require("../src/models/order.model");
 const helper = require("../src/helpers/order.helper");
+const { resolveDateRange } = require("../src/helpers/dateRange.helper");
 
 // ==================== Input And Permission Regression Tests ====================
 
@@ -14,6 +15,51 @@ test("Reject unknown fields, malformed customers and unsafe prices", () => {
   for (const customer of [null, [], "name", { name: {}, address: "a", phone: "123" }]) assert.throws(() => input.order({ ...body(), customer }), { statusCode: 400 });
   for (const quantity of [-1, 0, 1.5, "1", Number.MAX_SAFE_INTEGER + 1]) assert.throws(() => input.order({ ...body(), items: [{ variant: id, quantity, unitPrice: 1 }] }));
   assert.throws(() => input.order({ ...body(), items: [{ variant: id, quantity: 1, unitPrice: 0.1 }] }));
+});
+
+test("Customer name is optional but primary mobile is required and format-checked", () => {
+  const validBase = () => ({ governorate: "بغداد", city: "الكرخ", nearestLandmark: "معلم قريب", phone: "07701234567" });
+  const items = [{ variant: id, quantity: 1, unitPrice: 1 }];
+
+  const result = input.order({ customer: validBase(), items });
+  assert.equal(result.customer.name, "");
+  assert.equal(result.customer.phone, "07701234567");
+
+  for (const phone of ["", "123", "0770123456", "077012345678", "08701234567", "0770123456a"]) {
+    assert.throws(() => input.order({ customer: { ...validBase(), phone }, items }), { statusCode: 400 });
+  }
+});
+
+test("City is required alongside governorate and nearestLandmark", () => {
+  const validBase = () => ({ governorate: "بغداد", city: "الكرخ", nearestLandmark: "معلم قريب", phone: "07701234567" });
+  const items = [{ variant: id, quantity: 1, unitPrice: 1 }];
+
+  assert.equal(input.order({ customer: validBase(), items }).customer.city, "الكرخ");
+  for (const city of [undefined, "", "   "]) {
+    assert.throws(() => input.order({ customer: { ...validBase(), city }, items }), { statusCode: 400 });
+  }
+});
+
+test("Secondary mobile is optional, format-checked when present, rejects a duplicate of the primary, and treats a bare 07 prefix as empty", () => {
+  const validBase = () => ({ governorate: "بغداد", city: "الكرخ", nearestLandmark: "معلم قريب", phone: "07701234567" });
+  const items = [{ variant: id, quantity: 1, unitPrice: 1 }];
+  const withSecondary = (secondaryPhone) => input.order({ customer: { ...validBase(), secondaryPhone }, items });
+
+  assert.equal(withSecondary("07").customer.secondaryPhone, "");
+  assert.equal(withSecondary(undefined).customer.secondaryPhone, "");
+  assert.equal(withSecondary("07709876543").customer.secondaryPhone, "07709876543");
+  assert.throws(() => withSecondary("07701234567"), { statusCode: 400 });
+  assert.throws(() => withSecondary("12345"), { statusCode: 400 });
+});
+
+test("Preferred delivery time defaults to unspecified, only accepts known values, and is optional on partial update", () => {
+  const validBase = () => ({ governorate: "بغداد", city: "الكرخ", nearestLandmark: "معلم قريب", phone: "07701234567" });
+  const items = [{ variant: id, quantity: 1, unitPrice: 1 }];
+
+  assert.equal(input.order({ customer: validBase(), items }).preferredDeliveryTime, "unspecified");
+  assert.equal(input.order({ customer: validBase(), items, preferredDeliveryTime: "morning" }).preferredDeliveryTime, "morning");
+  assert.throws(() => input.order({ customer: validBase(), items, preferredDeliveryTime: "midnight" }), { statusCode: 400 });
+  assert.deepEqual(input.order({ preferredDeliveryTime: "evening" }, true), { preferredDeliveryTime: "evening" });
 });
 
 test("Partial update validates only supplied fields and prevents empty updates", () => {
@@ -32,12 +78,42 @@ test("Normalize return identity and reject duplicate IDs in different cases", ()
   assert.throws(() => input.action({ reason: "   " }, true));
 });
 
-test("New role permissions retain seller ownership scope", async () => {
-  assert.deepEqual(helper.scope({ role: "saler", _id: id }), { createdBy: id });
+test("validateCustomer requires a valid primary mobile, governorate and city, leaves name optional, and rejects a duplicate secondary mobile", () => {
+  assert.throws(() => helper.validateCustomer({ governorate: "بغداد", city: "y", nearestLandmark: "x", phone: "123" }), { statusCode: 400 });
+  assert.throws(() => helper.validateCustomer({ governorate: "unknown", city: "y", nearestLandmark: "x", phone: "07701234567" }), { statusCode: 400 });
+  assert.throws(() => helper.validateCustomer({ governorate: "بغداد", city: "y", nearestLandmark: "", phone: "07701234567" }), { statusCode: 400 });
+  assert.throws(() => helper.validateCustomer({ governorate: "بغداد", city: "", nearestLandmark: "x", phone: "07701234567" }), { statusCode: 400 });
+  assert.throws(() => helper.validateCustomer({ governorate: "بغداد", city: "y", nearestLandmark: "x", phone: "07701234567", secondaryPhone: "07701234567" }), { statusCode: 400 });
+  assert.doesNotThrow(() => helper.validateCustomer({ governorate: "بغداد", city: "y", nearestLandmark: "x", phone: "07701234567", secondaryPhone: "07709876543" }));
+  assert.doesNotThrow(() => helper.validateCustomer({ governorate: "بغداد", city: "y", nearestLandmark: "x", phone: "07701234567" }));
+});
+
+test("Full sales-team collaboration: a saler's order scope is unrestricted like admin's, but they still can't prepare/ship/dispatch", async () => {
+  // Shared Order Management - createdBy is still recorded (and still the
+  // single-session-creation filter getExistingOrder relies on for replay
+  // detection), it just no longer restricts which orders a saler can
+  // see/access. Only this role's scope changed; manager's is unaffected.
+  assert.deepEqual(helper.scope({ role: "saler", _id: id }), {});
   assert.deepEqual(helper.scope({ role: "manager" }), {});
   assert.equal(helper.isFollowUp({ role: "manager" }), true);
   assert.equal(helper.isFollowUp({ role: "saler" }), true);
+  // prepare/ship remain admin-only by role, independent of ownership -
+  // never something this collaboration feature extends to saler.
   for (const method of ["startPreparing", "markPrepared", "dispatchOrder"]) await assert.rejects(helper[method]({ user: { role: "saler" }, id }), { statusCode: 403 });
+});
+
+test("Backward status transitions enforce stricter permissions than their forward counterparts", async () => {
+  for (const method of ["revertToNew", "revertToPrepared"]) {
+    for (const role of ["saler", "follow-up"]) {
+      await assert.rejects(helper[method]({ user: { role }, id }), { statusCode: 403 });
+    }
+  }
+
+  // revertToShipped is superadmin-only - even manager (sufficient for every
+  // other backward/forward transition) is rejected outright.
+  for (const role of ["saler", "follow-up", "manager"]) {
+    await assert.rejects(helper.revertToShipped({ user: { role }, id }), { statusCode: 403 });
+  }
 });
 
 test("Pricing policy flags below-cost and out-of-tolerance item prices, allows compliant and unset-catalog prices", () => {
@@ -93,11 +169,156 @@ test("Serialize strips idempotency internals for every role, and cost/price-exce
   assert.equal(helper.serialize(null), null);
 });
 
+// ==================== resolveDateRange ====================
+
+test("resolveDateRange returns null bounds when neither date is given (All Time)", () => {
+  assert.deepEqual(resolveDateRange({}), { start: null, end: null });
+});
+
+test("resolveDateRange rejects a malformed instant", () => {
+  assert.throws(() => resolveDateRange({ dateFrom: "not-a-date" }), { statusCode: 400 });
+});
+
+test("resolveDateRange rejects dateTo at or before dateFrom", () => {
+  const dateFrom = "2026-03-05T00:00:00.000Z";
+  assert.throws(() => resolveDateRange({ dateFrom, dateTo: dateFrom }), { statusCode: 400 });
+  assert.throws(() => resolveDateRange({ dateFrom, dateTo: "2026-03-04T00:00:00.000Z" }), { statusCode: 400 });
+});
+
+test("resolveDateRange accepts an exclusive end-of-range instant and an open-ended single bound", () => {
+  const { start, end } = resolveDateRange({ dateFrom: "2026-03-05T00:00:00.000Z", dateTo: "2026-03-06T00:00:00.000Z" });
+  assert.equal(start.toISOString(), "2026-03-05T00:00:00.000Z");
+  assert.equal(end.toISOString(), "2026-03-06T00:00:00.000Z");
+  assert.deepEqual(resolveDateRange({ dateTo: "2026-03-06T00:00:00.000Z" }).start, null);
+  assert.deepEqual(resolveDateRange({ dateFrom: "2026-03-05T00:00:00.000Z" }).end, null);
+});
+
+// ==================== buildOrderMatch / buildOrderSort ====================
+
+test("buildOrderMatch combines role scope with status/createdBy/governorate/search/date filters", () => {
+  const match = helper.buildOrderMatch({ role: "saler", _id: id }, {
+    status: "Delivered",
+    createdBy: "employee-999",
+    governorate: "بغداد",
+    search: "077",
+    dateFrom: "2026-01-01T00:00:00.000Z",
+  });
+  // Full sales-team collaboration - a saler's own scope no longer forces
+  // createdBy to themselves; the explicit createdBy filter (the Orders
+  // page's "طلباتي"/individual-employee picker) is the only thing that
+  // narrows by employee for this role now.
+  assert.deepEqual(match.$and[0], {});
+  assert.equal(match.$and[1].createdBy, "employee-999");
+  assert.equal(match.$and[1].status, "Delivered");
+  assert.equal(match.$and[1]["customer.governorate"], "بغداد");
+  assert.ok(match.$and[1].createdAt.$gte instanceof Date);
+  assert.ok(Array.isArray(match.$and[1].$or));
+});
+
+test("buildOrderMatch turns a comma-separated status into a deduplicated $in list", () => {
+  const match = helper.buildOrderMatch({ role: "manager" }, { status: "Returned,Partially Returned,Returned" });
+  assert.deepEqual(match.$and[1].status, { $in: ["Returned", "Partially Returned"] });
+});
+
+test("buildOrderMatch omits the status filter entirely when status is not provided", () => {
+  const match = helper.buildOrderMatch({ role: "manager" }, {});
+  assert.equal("status" in match.$and[1], false);
+});
+
+test("buildOrderSort defaults to newest-first and supports totalAmount with a stable _id tiebreaker", () => {
+  assert.deepEqual(helper.buildOrderSort({}), { createdAt: -1, _id: -1 });
+  assert.deepEqual(helper.buildOrderSort({ sortBy: "totalAmount", sortOrder: "asc" }), { totalAmount: 1, _id: 1 });
+  assert.deepEqual(helper.buildOrderSort({ sortBy: "totalAmount" }), { totalAmount: -1, _id: -1 });
+});
+
+// ==================== canViewFinancials ====================
+
+test("canViewFinancials allows superadmin/manager/saler and denies follow-up", () => {
+  for (const role of ["superadmin", "manager", "saler"]) assert.equal(helper.canViewFinancials({ role }), true);
+  assert.equal(helper.canViewFinancials({ role: "follow-up" }), false);
+  assert.equal(helper.canViewFinancials(undefined), false);
+});
+
+// ==================== describeOrderEdit ====================
+
+test("describeOrderEdit summarizes changed customer/notes/financial fields and item additions/removals/changes", () => {
+  const before = {
+    customer: { name: "Old Name", phone: "07701234567", secondaryPhone: "", instagramUsername: "", governorate: "بغداد", city: "الكرخ", nearestLandmark: "x" },
+    notes: "old note",
+    preferredDeliveryTime: "unspecified",
+    deliveryFee: 0,
+    discount: 0,
+    items: [
+      { variant: "v1", quantity: 1, unitPrice: 100, productSnapshot: { name: "Shoe A" } },
+      { variant: "v2", quantity: 2, unitPrice: 50, productSnapshot: { name: "Shoe B" } },
+    ],
+  };
+  const after = {
+    ...before,
+    customer: { ...before.customer, name: "New Name" },
+    notes: "new note",
+    discount: 10,
+    items: [
+      { variant: "v1", quantity: 3, unitPrice: 120, productSnapshot: { name: "Shoe A" } },
+      { variant: "v3", quantity: 1, unitPrice: 70, productSnapshot: { name: "Shoe C" } },
+    ],
+  };
+  const summary = helper.describeOrderEdit(before, after);
+  assert.ok(summary.includes("اسم العميل: «Old Name» ← «New Name»"));
+  assert.ok(summary.includes("الملاحظات: «old note» ← «new note»"));
+  assert.ok(summary.includes("الخصم: «—» ← «10»")); // 0 is falsy, renders as the "—" placeholder
+  assert.ok(summary.includes("كمية Shoe A: 1 ← 3"));
+  assert.ok(summary.includes("سعر Shoe A: 100 ← 120"));
+  assert.ok(summary.includes("إضافة Shoe C"));
+  assert.ok(summary.includes("إزالة Shoe B"));
+});
+
+test("describeOrderEdit returns an empty string when nothing actually changed", () => {
+  const order = {
+    customer: { name: "A", phone: "07701234567", secondaryPhone: "", instagramUsername: "", governorate: "بغداد", city: "الكرخ", nearestLandmark: "x" },
+    notes: "",
+    preferredDeliveryTime: "unspecified",
+    deliveryFee: 0,
+    discount: 0,
+    items: [{ variant: "v1", quantity: 1, unitPrice: 100, productSnapshot: { name: "Shoe A" } }],
+  };
+  assert.equal(helper.describeOrderEdit(order, structuredClone(order)), "");
+});
+
+// ==================== input.schedule ====================
+
+test("input.schedule requires a reason and a valid scheduled date, defaults the time, and rejects a malformed time", () => {
+  assert.throws(() => input.schedule({ scheduledDate: "2026-03-10" }), { statusCode: 400 }); // missing reason
+  assert.throws(() => input.schedule({ reason: "بناءً على طلب الزبون" }), { statusCode: 400 }); // missing date
+  assert.throws(() => input.schedule({ reason: "سبب آخر", scheduledDate: "not-a-date" }), { statusCode: 400 });
+  assert.throws(() => input.schedule({ reason: "سبب آخر", scheduledDate: "2026-03-10", scheduledTime: "25:00" }), { statusCode: 400 });
+
+  const withoutTime = input.schedule({ reason: "بناءً على طلب الزبون", scheduledDate: "2026-03-10" });
+  assert.equal(withoutTime.reason, "بناءً على طلب الزبون");
+  assert.equal(withoutTime.scheduledFor.toISOString(), "2026-03-09T21:00:00.000Z"); // 00:00 Baghdad (+03:00)
+
+  const withTime = input.schedule({ reason: "سبب آخر", scheduledDate: "2026-03-10", scheduledTime: "14:30", note: " ملاحظة " });
+  assert.equal(withTime.scheduledFor.toISOString(), "2026-03-10T11:30:00.000Z");
+  assert.equal(withTime.note, "ملاحظة");
+});
+
+// ==================== input.returns reason list ====================
+
+test("input.returns accepts the new suggested reasons and the legacy ones, and requires a written reason when OTHER is chosen", () => {
+  const items = [{ orderItem: id, quantity: 1 }];
+  for (const reason of ["SIZE_ISSUE", "COLOR_ISSUE", "NOT_AS_DESCRIBED", "DAMAGED", "PREPARATION_ERROR", "REFUSED", "CHANGED_MIND", "NO_ANSWER", "WRONG_ADDRESS"]) {
+    assert.equal(input.returns({ items, reason }).reason, reason);
+  }
+  assert.throws(() => input.returns({ items, reason: "UNKNOWN_CODE" }), { statusCode: 400 });
+  assert.throws(() => input.returns({ items, reason: "OTHER" }), { statusCode: 400 }); // no custom text in note
+  assert.equal(input.returns({ items, reason: "OTHER", note: "باقي الأحذية غير مرغوب بها" }).note, "باقي الأحذية غير مرغوب بها");
+});
+
 test("Order model rejects quantities and amounts that cannot be represented safely", async () => {
   const order = new Order({ orderNumber: "TEST", customer: body().customer, createdBy: id, subtotal: 100, totalAmount: 100,
     items: [{ variant: id, product: id, quantity: 1, unitPrice: 100, totalPrice: 100, dispatchedQuantity: 1, returnedQuantity: 1, deliveredQuantity: 1, productSnapshot: { name: "Shoe", color: "Black", size: 38 } }] });
-  await assert.rejects(order.validate(), /Delivered and returned/);
+  await assert.rejects(order.validate(), /كميتا التسليم والإرجاع/);
   order.items[0].deliveredQuantity = 0;
   order.totalAmount = Number.MAX_SAFE_INTEGER + 1;
-  await assert.rejects(order.validate(), /safe integer|Invalid total/);
+  await assert.rejects(order.validate(), /غير سالب|المبلغ الإجمالي للطلب غير صالح/);
 });

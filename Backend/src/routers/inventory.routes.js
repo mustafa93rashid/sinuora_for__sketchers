@@ -14,6 +14,15 @@ const inventoryController = require("../controllers/inventory.controller");
 
 const { addStockValidation, adjustStockValidation, variantInventoryValidation, getInventoryValidation, getInventoryTransactionsValidation, getVariantTransactionsValidation } = require("../validation/inventory.validation");
 
+const {
+  createIncomingBatchValidation,
+  updateIncomingBatchValidation,
+  receiveIncomingBatchValidation,
+  cancelIncomingBatchValidation,
+  incomingBatchIdValidation,
+  variantIdValidation: incomingVariantIdValidation,
+} = require("../validation/incomingBatch.validation");
+
 router.use(auth);
 router.use(createGeneralApiLimiter());
 
@@ -40,6 +49,24 @@ router.post("/variant/:variantId/add", [role(["superadmin", "manager"])], addSto
 // ==================== Adjust Stock ====================
 
 router.patch("/variant/:variantId/adjust", [role(["superadmin", "manager"])], adjustStockValidation, asyncHandler(inventoryController.adjustStock));
+
+// ==================== Inventory Summary (Section 10) ====================
+
+router.get("/summary", asyncHandler(inventoryController.getInventorySummary));
+
+// ==================== Incoming Inventory Batches (Sections 3, 5, 6) ====================
+
+router.get("/variant/:variantId/incoming", incomingVariantIdValidation, asyncHandler(inventoryController.getIncomingBatches));
+
+router.post("/variant/:variantId/incoming", [role(["superadmin", "manager"])], createIncomingBatchValidation, asyncHandler(inventoryController.createIncomingBatch));
+
+router.patch("/incoming/:batchId", [role(["superadmin", "manager"])], updateIncomingBatchValidation, asyncHandler(inventoryController.updateIncomingBatch));
+
+router.post("/incoming/:batchId/receive", [role(["superadmin", "manager"])], receiveIncomingBatchValidation, asyncHandler(inventoryController.receiveIncomingBatch));
+
+router.patch("/incoming/:batchId/cancel", [role(["superadmin", "manager"])], cancelIncomingBatchValidation, asyncHandler(inventoryController.cancelIncomingBatch));
+
+router.get("/incoming/:batchId/history", [role(["superadmin", "manager"])], incomingBatchIdValidation, asyncHandler(inventoryController.getIncomingBatchHistory));
 
 // ==================== Export ====================
 

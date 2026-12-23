@@ -10,7 +10,7 @@ import {
   UserRound,
   LogOut,
   Menu,
-  ChevronRight,
+  ChevronLeft,
   ArrowUpRight,
   ShieldCheck,
 } from "lucide-react";
@@ -18,18 +18,19 @@ import { useAuth } from "../lib/auth";
 import { admin, roleLabel } from "../lib/utils";
 import { isPreview } from "../lib/api";
 import { Button, ErrorBox, Modal } from "./ui";
+import { NotificationCenter } from "./NotificationCenter";
 const links = [
-  { to: "/", label: "Overview", icon: LayoutDashboard },
-  { to: "/orders", label: "Orders", icon: ShoppingBag },
-  { to: "/products", label: "Products", icon: Package },
-  { to: "/inventory", label: "Inventory", icon: Boxes },
+  { to: "/", label: "نظرة عامة", icon: LayoutDashboard },
+  { to: "/orders", label: "الطلبات", icon: ShoppingBag },
+  { to: "/products", label: "المنتجات", icon: Package },
+  { to: "/inventory", label: "المخزون", icon: Boxes },
   {
     to: "/movements",
-    label: "Stock movements",
+    label: "حركات المخزون",
     icon: ArrowLeftRight,
     restricted: true,
   },
-  { to: "/users", label: "Team members", icon: Users, restricted: true },
+  { to: "/users", label: "أعضاء الفريق", icon: Users, restricted: true },
 ];
 export default function Layout() {
   const { user, logout } = useAuth();
@@ -46,7 +47,7 @@ export default function Layout() {
       >
         <img src="/sinuora-logo.png" alt="Sinuora" />
         <div>
-          SINUORA<small>OPERATIONS STUDIO</small>
+          SINUORA<small>استوديو العمليات</small>
         </div>
       </div>
       <p
@@ -54,7 +55,7 @@ export default function Layout() {
           "nav-caption text-[9px] tracking-[1.7px] text-[#93a0a1] font-[650] [margin:45px_12px_15px]"
         }
       >
-        WORKSPACE
+        مساحة العمل
       </p>
       <nav>
         {allowed.map((l) => (
@@ -82,16 +83,16 @@ export default function Layout() {
           }
         >
           <ShieldCheck size={20} />
-          <strong>Your workspace, in sync.</strong>
+          <strong>مساحة عملك، متزامنة دائمًا.</strong>
           <p>
-            Every order. Every detail.
+            كل طلب. كل تفصيل.
             <br />
-            All in one place.
+            في مكان واحد.
           </p>
         </div>
         <NavLink
           to="/profile"
-          aria-label="My profile"
+          aria-label="الملف الشخصي"
           onClick={() => setOpen(false)}
           className={
             "profile-link [border-top:1px_solid_var(--border)] pt-[20px] flex items-center gap-[10px] mb-[10px] [&>div]:flex-1 [&>div]:min-w-0 [&_strong]:text-[11px] [&_strong]:block [&_strong]:overflow-hidden [&_strong]:text-ellipsis [&_small]:text-muted-foreground [&_small]:block [&_small]:mt-[3px]"
@@ -108,25 +109,26 @@ export default function Layout() {
             <strong>{user?.fullName}</strong>
             <small>{roleLabel(user!.role)}</small>
           </div>
-          <ChevronRight size={16} />
+          <ChevronLeft size={16} />
         </NavLink>
         <Button variant="ghost" onClick={() => void logout().catch(setError)}>
           <LogOut size={16} />
-          {isPreview() ? "Exit preview" : "Sign out"}
+          {isPreview() ? "الخروج من المعاينة" : "تسجيل الخروج"}
         </Button>
       </div>
     </>
   );
   return (
     <div className={"app-shell min-h-[100vh]"}>
+      {!isPreview() && <NotificationCenter />}
       <aside
         className={
-          "sidebar fixed [inset:0_auto_0_0] w-[var(--sidebar)] bg-white [border-right:1px_solid_var(--border)] [padding:30px_20px_20px] flex flex-col z-[20] [&_nav]:grid [&_nav]:gap-[7px] [&_nav_a]:flex [&_nav_a]:gap-[13px] [&_nav_a]:items-center [&_nav_a]:[padding:13px] [&_nav_a]:rounded-[7px] [&_nav_a]:text-[#748487] [&_nav_a]:text-[12px] [&_nav_a]:font-[550] [&_nav_a]:relative [&_nav_a:hover]:bg-[#f6f9f9] [&_nav_a.active]:bg-[#eaf5f4] [&_nav_a.active]:text-primary [&_nav_a.active::after]:[content:''] [&_nav_a.active::after]:absolute [&_nav_a.active::after]:right-[0] [&_nav_a.active::after]:top-[14px] [&_nav_a.active::after]:bottom-[14px] [&_nav_a.active::after]:w-[3px] [&_nav_a.active::after]:rounded-[3px] [&_nav_a.active::after]:bg-primary min-[768px]:max-[1200px]:[padding:25px_12px] min-[768px]:max-[1200px]:[&_.brand]:justify-center min-[768px]:max-[1200px]:[&_.brand_img]:w-[43px] min-[768px]:max-[1200px]:[&_.brand_img]:h-[43px] min-[768px]:max-[1200px]:[&_.brand>div]:hidden min-[768px]:max-[1200px]:[&_.nav-caption]:hidden min-[768px]:max-[1200px]:[&_nav_a>span]:hidden min-[768px]:max-[1200px]:[&_.workspace-note]:hidden min-[768px]:max-[1200px]:[&_.profile-link>div]:hidden min-[768px]:max-[1200px]:[&_.profile-link>svg]:hidden min-[768px]:max-[1200px]:[&_nav]:mt-[39px] min-[768px]:max-[1200px]:[&_nav]:gap-[13px] min-[768px]:max-[1200px]:[&_nav_a]:justify-center min-[768px]:max-[1200px]:[&_nav_a]:[padding:14px] min-[768px]:max-[1200px]:[&_.profile-link]:justify-center max-[768px]:hidden"
+          "sidebar fixed inset-y-0 start-0 w-[var(--sidebar)] bg-white [border-inline-end:1px_solid_var(--border)] [padding:30px_20px_20px] flex flex-col z-[20] [&_nav]:grid [&_nav]:gap-[7px] [&_nav_a]:flex [&_nav_a]:gap-[13px] [&_nav_a]:items-center [&_nav_a]:[padding:13px] [&_nav_a]:rounded-[7px] [&_nav_a]:text-[#748487] [&_nav_a]:text-[12px] [&_nav_a]:font-[550] [&_nav_a]:relative [&_nav_a:hover]:bg-[#f6f9f9] [&_nav_a.active]:bg-[#eaf5f4] [&_nav_a.active]:text-primary [&_nav_a.active::after]:[content:''] [&_nav_a.active::after]:absolute [&_nav_a.active::after]:end-[0] [&_nav_a.active::after]:top-[14px] [&_nav_a.active::after]:bottom-[14px] [&_nav_a.active::after]:w-[3px] [&_nav_a.active::after]:rounded-[3px] [&_nav_a.active::after]:bg-primary min-[768px]:max-[1200px]:[padding:25px_12px] min-[768px]:max-[1200px]:[&_.brand]:justify-center min-[768px]:max-[1200px]:[&_.brand_img]:w-[43px] min-[768px]:max-[1200px]:[&_.brand_img]:h-[43px] min-[768px]:max-[1200px]:[&_.brand>div]:hidden min-[768px]:max-[1200px]:[&_.nav-caption]:hidden min-[768px]:max-[1200px]:[&_nav_a>span]:hidden min-[768px]:max-[1200px]:[&_.workspace-note]:hidden min-[768px]:max-[1200px]:[&_.profile-link>div]:hidden min-[768px]:max-[1200px]:[&_.profile-link>svg]:hidden min-[768px]:max-[1200px]:[&_nav]:mt-[39px] min-[768px]:max-[1200px]:[&_nav]:gap-[13px] min-[768px]:max-[1200px]:[&_nav_a]:justify-center min-[768px]:max-[1200px]:[&_nav_a]:[padding:14px] min-[768px]:max-[1200px]:[&_.profile-link]:justify-center max-[768px]:hidden"
         }
       >
         {nav}
       </aside>
-      <Modal open={open} onOpenChange={setOpen} title="Workspace navigation">
+      <Modal open={open} onOpenChange={setOpen} title="التنقل في مساحة العمل">
         <div
           className={
             "mobile-menu [&_nav]:grid [&_nav]:gap-[7px] [&_nav_a]:flex [&_nav_a]:gap-[13px] [&_nav_a]:items-center [&_nav_a]:[padding:13px] [&_nav_a]:rounded-[7px] [&_nav_a]:text-[#748487] [&_nav_a]:text-[12px] [&_nav_a]:font-[550] [&_nav_a]:relative [&_nav_a:hover]:bg-[#f6f9f9] [&_nav_a.active]:bg-[#eaf5f4] [&_nav_a.active]:text-primary [&_.sidebar-bottom]:mt-[20px] [&_.workspace-note]:hidden [&_.nav-caption]:mt-[20px]"
@@ -137,7 +139,7 @@ export default function Layout() {
       </Modal>
       <div
         className={
-          "main-shell ml-[var(--sidebar)] min-h-[100vh] flex flex-col [&_main]:[padding:34px_40px_38px] [&_main]:max-w-[1740px] [&_main]:w-full [&_main]:[margin:0_auto] [&_main]:flex-1 [&_main]:min-w-0 min-[1600px]:[&_main]:[padding:42px_55px] min-[768px]:max-[1200px]:[&_main]:[padding:28px_25px] max-[768px]:ml-[0] max-[768px]:[&_main]:[padding:24px_17px_30px]"
+          "main-shell ms-[var(--sidebar)] min-h-[100vh] flex flex-col [&_main]:[padding:34px_40px_38px] [&_main]:max-w-[1740px] [&_main]:w-full [&_main]:[margin:0_auto] [&_main]:flex-1 [&_main]:min-w-0 min-[1600px]:[&_main]:[padding:42px_55px] min-[768px]:max-[1200px]:[&_main]:[padding:28px_25px] max-[768px]:ms-[0] max-[768px]:[&_main]:[padding:24px_17px_30px]"
         }
       >
         <header
@@ -155,19 +157,19 @@ export default function Layout() {
                 "menu-toggle hidden max-[768px]:inline-flex max-[768px]:[padding:7px]"
               }
               variant="ghost"
-              aria-label="Open navigation"
+              aria-label="فتح التنقل"
               onClick={() => setOpen(true)}
             >
               <Menu size={21} />
             </Button>
             <span>Sinuora</span>
-            <ChevronRight size={14} />
+            <ChevronLeft size={14} />
             <strong>
               {links.find((l) =>
                 l.to === "/"
                   ? location.pathname === "/"
                   : location.pathname.startsWith(l.to),
-              )?.label || "My profile"}
+              )?.label || "الملف الشخصي"}
             </strong>
           </div>
           <div
@@ -181,14 +183,14 @@ export default function Layout() {
               }
             >
               <i />
-              {isPreview() ? "Preview workspace" : "Team workspace"}
+              {isPreview() ? "مساحة معاينة" : "مساحة عمل الفريق"}
             </span>
             <NavLink
               to="/profile"
               className={
                 "avatar inline-flex items-center justify-center w-[35px] h-[35px] rounded-full bg-[#e8f1ef] text-primary font-[650] shrink-0 [&.large]:h-[58px] [&.large]:w-[58px] [&.large]:text-[22px]"
               }
-              aria-label="My profile"
+              aria-label="الملف الشخصي"
             >
               <UserRound size={19} />
             </NavLink>
@@ -201,10 +203,10 @@ export default function Layout() {
             }
           >
             <span>
-              <strong>Design preview</strong> · Sample data, read-only.
+              <strong>معاينة التصميم</strong> · بيانات تجريبية، للقراءة فقط.
             </span>
             <button onClick={() => void logout().catch(setError)}>
-              Connect your workspace <ArrowUpRight size={14} />
+              اربط مساحة عملك <ArrowUpRight size={14} />
             </button>
           </div>
         )}
@@ -220,10 +222,10 @@ export default function Layout() {
           <span>
             SINUORA{" "}
             <span className={"muted text-muted-foreground font-normal"}>
-              / Operations dashboard
+              / لوحة تحكم العمليات
             </span>
           </span>
-          <span>Made for your everyday workflow.</span>
+          <span>صُمم لِيُسهّل سير عملك اليومي.</span>
         </footer>
       </div>
       <nav
@@ -245,7 +247,7 @@ export default function Layout() {
         ))}
         <button onClick={() => setOpen(true)}>
           <Menu size={20} />
-          <span>More</span>
+          <span>المزيد</span>
         </button>
       </nav>
     </div>

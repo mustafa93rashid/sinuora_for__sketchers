@@ -36,13 +36,13 @@ export default function Users() {
   return (
     <>
       <PageTitle
-        title="Your team"
-        description="The people who keep everything moving."
+        title="فريقك"
+        description="الأشخاص الذين يحافظون على سير العمل."
         action={
           user?.role === "superadmin" && (
             <Button onClick={() => setModal("create")}>
               <Plus size={17} />
-              Invite member
+              دعوة عضو
             </Button>
           )
         }
@@ -54,8 +54,8 @@ export default function Users() {
           }
         >
           <input
-            aria-label="Search team"
-            placeholder="Search name, email or phone…"
+            aria-label="البحث في الفريق"
+            placeholder="ابحث بالاسم أو البريد الإلكتروني أو الهاتف…"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -73,7 +73,7 @@ export default function Users() {
               rows={result.data.data}
               columns={[
                 {
-                  header: "Team member",
+                  header: "عضو الفريق",
                   cell: ({ row }) => (
                     <div>
                       <strong>{row.original.fullName}</strong>
@@ -82,11 +82,11 @@ export default function Users() {
                   ),
                 },
                 {
-                  header: "Role",
+                  header: "الدور",
                   cell: ({ row }) => roleLabel(row.original.role),
                 },
                 {
-                  header: "Status",
+                  header: "الحالة",
                   cell: ({ row }) => (
                     <Badge>
                       {!row.original.isAccountActivated
@@ -100,7 +100,7 @@ export default function Users() {
                 ...(user?.role === "superadmin"
                   ? [
                       {
-                        header: "Actions",
+                        header: "الإجراءات",
                         cell: ({ row }: { row: { original: User } }) => (
                           <div
                             className={
@@ -120,12 +120,12 @@ export default function Users() {
                                 }}
                               >
                                 {action === "role"
-                                  ? "Change role"
+                                  ? "تغيير الدور"
                                   : action === "status"
                                     ? row.original.isActive
-                                      ? "Deactivate"
-                                      : "Activate"
-                                    : "Delete"}
+                                      ? "إلغاء التنشيط"
+                                      : "تنشيط"
+                                    : "حذف"}
                               </Button>
                             ))}
                           </div>
@@ -148,12 +148,12 @@ export default function Users() {
         onOpenChange={(v) => !v && setModal("")}
         title={
           modal === "create"
-            ? "Invite team member"
+            ? "دعوة عضو فريق"
             : modal === "role"
-              ? "Change role"
+              ? "تغيير الدور"
               : modal === "delete"
-                ? "Delete team member"
-                : "Change account status"
+                ? "حذف عضو الفريق"
+                : "تغيير حالة الحساب"
         }
       >
         <FieldsForm
@@ -161,16 +161,16 @@ export default function Users() {
           fields={
             modal === "create"
               ? [
-                  { name: "fullName", label: "Full name", required: true },
+                  { name: "fullName", label: "الاسم الكامل", required: true },
                   {
                     name: "email",
-                    label: "Email address",
+                    label: "البريد الإلكتروني",
                     type: "email",
                     required: true,
                   },
                   {
                     name: "role",
-                    label: "Role",
+                    label: "الدور",
                     value: "saler",
                     options: roles.map((r) => ({
                       value: r,
@@ -182,7 +182,7 @@ export default function Users() {
                 ? [
                     {
                       name: "role",
-                      label: "Role",
+                      label: "الدور",
                       value: selected?.role,
                       options: roles.map((r) => ({
                         value: r,
@@ -192,9 +192,7 @@ export default function Users() {
                   ]
                 : []
           }
-          submit={
-            modal === "create" ? "Send activation email" : "Confirm change"
-          }
+          submit={modal === "create" ? "إرسال بريد التفعيل" : "تأكيد التغيير"}
           onSubmit={async (data) => {
             const path =
               modal === "create"
@@ -219,15 +217,14 @@ export default function Users() {
         >
           {modal === "create" ? (
             <p className={"muted text-muted-foreground font-normal"}>
-              They’ll receive an email to set their password and activate their
-              account.
+              سيستلمون بريدًا إلكترونيًا لتعيين كلمة المرور وتفعيل حسابهم.
             </p>
           ) : (
             <p>
               {selected?.fullName}
               {modal === "delete"
-                ? " will be deactivated and retained for audit history."
-                : ": this change may end their current session."}
+                ? " سيتم إلغاء تنشيطه والاحتفاظ به لسجل التدقيق."
+                : ": قد يُنهي هذا التغيير جلسته الحالية."}
             </p>
           )}
         </FieldsForm>

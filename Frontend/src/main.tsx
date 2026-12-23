@@ -73,10 +73,10 @@ class ErrorBoundary extends React.Component<
   render() {
     return this.state.failed ? (
       <StateBlock>
-        <h1>Something went wrong.</h1>
-        <p>Your saved server data has not been changed.</p>
+        <h1>حدث خطأ ما.</h1>
+        <p>لم يتم تغيير بياناتك المحفوظة على الخادم.</p>
         <Button onClick={() => window.location.reload()}>
-          Reload workspace
+          إعادة تحميل مساحة العمل
         </Button>
       </StateBlock>
     ) : (
@@ -139,8 +139,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
                     path="*"
                     element={
                       <StateBlock>
-                        <h1>Page not found</h1>
-                        <a href="/">Return to overview</a>
+                        <h1>الصفحة غير موجودة</h1>
+                        <a href="/">العودة إلى النظرة العامة</a>
                       </StateBlock>
                     }
                   />

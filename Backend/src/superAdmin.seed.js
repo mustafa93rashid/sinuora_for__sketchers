@@ -14,7 +14,7 @@ const createSuperAdmin = async () => {
 
     if (!email || !password) {
       throw new Error(
-        "SUPER_ADMIN_EMAIL and SUPER_ADMIN_PASSWORD are required",
+        "متغيّرا SUPER_ADMIN_EMAIL و SUPER_ADMIN_PASSWORD مطلوبان",
       );
     }
 
@@ -23,14 +23,14 @@ const createSuperAdmin = async () => {
     });
 
     if (existingSuperAdmin) {
-      console.log("Super Admin already exists");
+      console.log("المشرف العام موجود مسبقًا");
       return;
     }
 
     const hashedPassword = await passwordService.hash(password);
 
     await User.create({
-      fullName: "Super Admin",
+      fullName: "مشرف عام",
       email: email.toLowerCase().trim(),
       password: hashedPassword,
       role: "superadmin",
@@ -39,9 +39,9 @@ const createSuperAdmin = async () => {
 
     });
 
-    console.log("Super Admin created successfully");
+    console.log("تم إنشاء المشرف العام بنجاح");
   } catch (error) {
-    console.error("Failed to create Super Admin:", error.message);
+    console.error("فشل إنشاء المشرف العام:", error.message);
   } finally {
     await mongoose.disconnect();
   }

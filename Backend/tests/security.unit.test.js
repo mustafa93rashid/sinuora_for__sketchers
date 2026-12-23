@@ -145,7 +145,7 @@ test("Configuration errors fail before database startup and do not expose secret
   const { validateConfiguration } = require("../src/config/startup");
   try {
     for (const name of names) delete process.env[name];
-    assert.throws(validateConfiguration, /Missing configuration/);
+    assert.throws(validateConfiguration, /تهيئة مفقودة/);
     Object.assign(process.env, {
       MONGODB_URL: "mongodb://127.0.0.1/test", JWT_SECRET_KEY: "a".repeat(40), REFRESH_JWT_SECRET_KEY: "b".repeat(40),
       FRONTEND_URL: "http://localhost:5173", EMAIL_HOST: "localhost", EMAIL_PORT: "1025", EMAIL_USER: "test", EMAIL_PASSWORD: "test",
@@ -153,7 +153,7 @@ test("Configuration errors fail before database startup and do not expose secret
     });
     assert.doesNotThrow(validateConfiguration);
     process.env.REFRESH_JWT_SECRET_KEY = process.env.JWT_SECRET_KEY;
-    assert.throws(validateConfiguration, /distinct/);
+    assert.throws(validateConfiguration, /مختلفة/);
   } finally {
     for (const [name, value] of Object.entries(original)) {
       if (value === undefined) delete process.env[name]; else process.env[name] = value;

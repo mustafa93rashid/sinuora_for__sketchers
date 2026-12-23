@@ -82,7 +82,7 @@ const initializeSocket = (httpServer) => {
       const accessToken = extractSocketToken(socket);
 
       if (!accessToken) {
-        return next(new Error("Authentication token is required"));
+        return next(new Error("رمز المصادقة مطلوب"));
       }
 
       let decodedToken;
@@ -93,14 +93,14 @@ const initializeSocket = (httpServer) => {
         return next(
           new Error(
             error.name === "TokenExpiredError"
-              ? "Authentication token has expired"
-              : "Invalid authentication token",
+              ? "انتهت صلاحية رمز المصادقة"
+              : "رمز المصادقة غير صالح",
           ),
         );
       }
 
       if (!decodedToken?.id) {
-        return next(new Error("Invalid authentication token payload"));
+        return next(new Error("بيانات رمز المصادقة غير صالحة"));
       }
 
       const user = await User.findById(decodedToken.id)
@@ -108,19 +108,19 @@ const initializeSocket = (httpServer) => {
         .lean();
 
       if (!user || user.deletedAt || decodedToken.ver !== (user.tokenVersion ?? 0)) {
-        return next(new Error("Authenticated user was not found"));
+        return next(new Error("المستخدم المصادق عليه غير موجود"));
       }
 
       if (!user.isAccountActivated) {
-        return next(new Error("User account has not been activated"));
+        return next(new Error("لم يتم تفعيل حساب المستخدم"));
       }
 
       if (!user.isActive) {
-        return next(new Error("User account is inactive"));
+        return next(new Error("حساب المستخدم غير نشط"));
       }
 
       if (!ALLOWED_ROLES.includes(user.role)) {
-        return next(new Error("User role is not authorized"));
+        return next(new Error("دور المستخدم غير مخوّل"));
       }
 
       socket.user = {
@@ -132,7 +132,7 @@ const initializeSocket = (httpServer) => {
 
       return next();
     } catch (error) {
-      return next(new Error("Socket authentication failed"));
+      return next(new Error("فشلت مصادقة الاتصال المباشر"));
     }
   });
 
@@ -164,7 +164,7 @@ const initializeSocket = (httpServer) => {
 
     socket.emit("socket:connected", {
       success: true,
-      message: "Socket connected successfully",
+      message: "تم الاتصال بنجاح",
       data: {
         socketId: socket.id,
         userId: socket.user.id,
@@ -188,7 +188,7 @@ const initializeSocket = (httpServer) => {
 
 const getIO = () => {
   if (!io) {
-    throw new Error("Socket.IO has not been initialized");
+    throw new Error("لم يتم تهيئة Socket.IO");
   }
 
   return io;
@@ -198,7 +198,7 @@ const getIO = () => {
 
 const emitToUser = (userId, eventName, payload) => {
   if (!userId || !eventName) {
-    throw new Error("User ID and event name are required");
+    throw new Error("معرّف المستخدم واسم الحدث مطلوبان");
   }
 
   getIO().to(`user:${userId}`).emit(eventName, payload);
@@ -208,11 +208,11 @@ const emitToUser = (userId, eventName, payload) => {
 
 const emitToRole = (role, eventName, payload) => {
   if (!ALLOWED_ROLES.includes(role)) {
-    throw new Error("Invalid notification role");
+    throw new Error("دور الإشعار غير صالح");
   }
 
   if (!eventName) {
-    throw new Error("Event name is required");
+    throw new Error("اسم الحدث مطلوب");
   }
 
   getIO().to(`role:${role}`).emit(eventName, payload);
@@ -222,11 +222,11 @@ const emitToRole = (role, eventName, payload) => {
 
 const emitToRoles = (roles, eventName, payload) => {
   if (!Array.isArray(roles) || roles.length === 0) {
-    throw new Error("At least one role is required");
+    throw new Error("مطلوب دور واحد على الأقل");
   }
 
   if (!eventName) {
-    throw new Error("Event name is required");
+    throw new Error("اسم الحدث مطلوب");
   }
 
   const validRoles = [
@@ -234,7 +234,7 @@ const emitToRoles = (roles, eventName, payload) => {
   ];
 
   if (validRoles.length === 0) {
-    throw new Error("No valid notification roles were provided");
+    throw new Error("لم يتم تقديم أي دور إشعار صالح");
   }
 
   const roleRooms = validRoles.map((role) => `role:${role}`);

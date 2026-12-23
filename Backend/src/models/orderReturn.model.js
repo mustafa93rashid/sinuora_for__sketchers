@@ -4,13 +4,19 @@ const mongoose = require("mongoose");
 // ==================== Return Reasons ====================
 
 const RETURN_REASONS = [
-  "NO_ANSWER",
-  "REFUSED",
-  "WRONG_ADDRESS",
-  "CHANGED_MIND",
   "SIZE_ISSUE",
+  "COLOR_ISSUE",
+  "NOT_AS_DESCRIBED",
   "DAMAGED",
+  "PREPARATION_ERROR",
+  "REFUSED",
+  "CHANGED_MIND",
   "OTHER",
+  // Kept for backward compatibility with historical returns recorded
+  // before this list was aligned to the suggested reasons above - no
+  // longer offered as a new choice, but still a valid stored value.
+  "NO_ANSWER",
+  "WRONG_ADDRESS",
 ];
 
 // ==================== Return Types ====================
@@ -52,7 +58,7 @@ const returnItemSchema = new mongoose.Schema(
       min: 1,
       validate: {
         validator: isPositiveInteger,
-        message: "Return quantity must be a positive safe integer",
+        message: "يجب أن تكون كمية الإرجاع عددًا صحيحًا صالحًا وموجبًا",
       },
     },
 
@@ -64,7 +70,7 @@ const returnItemSchema = new mongoose.Schema(
       min: 0,
       validate: {
         validator: isNonNegativeInteger,
-        message: "Unit price must be a non-negative safe integer",
+        message: "يجب أن يكون سعر الوحدة عددًا صحيحًا صالحًا غير سالب",
       },
     },
 
@@ -74,7 +80,7 @@ const returnItemSchema = new mongoose.Schema(
       min: 0,
       validate: {
         validator: isNonNegativeInteger,
-        message: "Total price must be a non-negative safe integer",
+        message: "يجب أن يكون السعر الإجمالي عددًا صحيحًا صالحًا غير سالب",
       },
     },
 
@@ -90,7 +96,7 @@ const returnItemSchema = new mongoose.Schema(
       validate: {
         validator: (value) =>
           value === null || isNonNegativeInteger(value),
-        message: "Invalid pre-delivery return quantity",
+        message: "كمية الإرجاع قبل التسليم غير صالحة",
       },
     },
 
@@ -101,7 +107,7 @@ const returnItemSchema = new mongoose.Schema(
       validate: {
         validator: (value) =>
           value === null || isNonNegativeInteger(value),
-        message: "Invalid post-delivery return quantity",
+        message: "كمية الإرجاع بعد التسليم غير صالحة",
       },
     },
   },
@@ -116,14 +122,14 @@ returnItemSchema.pre("validate", function () {
   if ((this.restockedQuantity !== null || this.quarantinedQuantity !== null) &&
       (!Number.isSafeInteger(this.restockedQuantity) || !Number.isSafeInteger(this.quarantinedQuantity) ||
        this.restockedQuantity + this.quarantinedQuantity !== this.quantity)) {
-    this.invalidate("restockedQuantity", "Restocked and quarantined quantities must equal returned quantity");
+    this.invalidate("restockedQuantity", "يجب أن يساوي مجموع الكمية المعادة للمخزون والكمية المحجورة كمية الإرجاع");
   }
   // ==================== Validate Quantity ====================
 
   if (!isPositiveInteger(this.quantity)) {
     this.invalidate(
       "quantity",
-      "Return quantity must be a positive safe integer"
+      "يجب أن تكون كمية الإرجاع عددًا صحيحًا صالحًا وموجبًا"
     );
   }
 
@@ -139,7 +145,7 @@ returnItemSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "totalPrice",
-      "Return total price must equal quantity multiplied by unit price"
+      "يجب أن يساوي السعر الإجمالي للإرجاع حاصل ضرب الكمية في سعر الوحدة"
     );
   }
 
@@ -164,7 +170,7 @@ returnItemSchema.pre("validate", function () {
   if (hasPreDelivery !== hasPostDelivery) {
     this.invalidate(
       "preDeliveryQuantity",
-      "Both return classification quantities must be provided"
+      "يجب توفير كميتي تصنيف الإرجاع كلتيهما"
     );
 
     return;
@@ -178,7 +184,7 @@ returnItemSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "preDeliveryQuantity",
-      "Return classification quantities must be non-negative integers"
+      "يجب أن تكون كميات تصنيف الإرجاع أعدادًا صحيحة غير سالبة"
     );
 
     return;
@@ -195,7 +201,7 @@ returnItemSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "postDeliveryQuantity",
-      "Pre-delivery and post-delivery quantities must equal returned quantity"
+      "يجب أن يساوي مجموع الكمية قبل التسليم والكمية بعد التسليم كمية الإرجاع"
     );
   }
 });
@@ -223,7 +229,7 @@ const orderReturnSchema = new mongoose.Schema(
           Array.isArray(items) &&
           items.length >= 1 &&
           items.length <= 100,
-        message: "Return must contain between 1 and 100 items",
+        message: "يجب أن يحتوي الإرجاع على ما بين 1 و100 عنصر",
       },
     },
 
@@ -260,7 +266,7 @@ const orderReturnSchema = new mongoose.Schema(
       min: 0,
       validate: {
         validator: isNonNegativeInteger,
-        message: "Returned amount must be a non-negative safe integer",
+        message: "يجب أن يكون مبلغ الإرجاع عددًا صحيحًا صالحًا غير سالب",
       },
     },
 
@@ -300,7 +306,7 @@ orderReturnSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "items",
-      "Return must contain between 1 and 100 items"
+      "يجب أن يحتوي الإرجاع على ما بين 1 و100 عنصر"
     );
 
     return;
@@ -318,14 +324,14 @@ orderReturnSchema.pre("validate", function () {
     if (orderItems.has(orderItemId)) {
       this.invalidate(
         "items",
-        "Duplicate order item in return"
+        "عنصر طلب مكرر في الإرجاع"
       );
     }
 
     if (variants.has(variantId)) {
       this.invalidate(
         "items",
-        "Duplicate product variant in return"
+        "صنف منتج مكرر في الإرجاع"
       );
     }
 
@@ -349,7 +355,7 @@ orderReturnSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "returnedAmount",
-      "Returned amount does not match returned items"
+      "مبلغ الإرجاع لا يتطابق مع العناصر المُرجَعة"
     );
   }
 
@@ -366,7 +372,7 @@ orderReturnSchema.pre("validate", function () {
   if (hasKey !== hasHash) {
     this.invalidate(
       "idempotencyKey",
-      "Idempotency key and hash must be provided together"
+      "يجب توفير مفتاح وتجزئة Idempotency-Key معًا"
     );
   }
 
@@ -374,14 +380,14 @@ orderReturnSchema.pre("validate", function () {
     if (!/^[A-Za-z0-9_-]{8,128}$/.test(this.idempotencyKey)) {
       this.invalidate(
         "idempotencyKey",
-        "Invalid idempotency key"
+        "مفتاح Idempotency-Key غير صالح"
       );
     }
 
     if (!/^[a-f0-9]{64}$/i.test(this.idempotencyHash)) {
       this.invalidate(
         "idempotencyHash",
-        "Invalid idempotency hash"
+        "تجزئة Idempotency-Key غير صالحة"
       );
     }
   }

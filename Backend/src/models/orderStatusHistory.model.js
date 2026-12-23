@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 const ORDER_STATUSES = [
   "New",
   "Preparing",
+  "Scheduled",
   "Prepared",
   "Out For Delivery",
   "Delivered",
@@ -20,6 +21,13 @@ const orderStatusHistorySchema = new mongoose.Schema({
 
   fromStatus: { type: String, enum: ORDER_STATUSES, default: null },
   toStatus: { type: String, enum: ORDER_STATUSES, required: true },
+
+  // "backward" marks an explicit reversal of the primary lifecycle (Shipped
+  // -> Prepared, Delivered -> Shipped, Prepared -> New) - every other
+  // transition (creation, forward progress, scheduling, cancellation,
+  // returns) is "forward", matching how order.helper.js's saveHistory
+  // defaults this field.
+  direction: { type: String, enum: ["forward", "backward"], default: "forward" },
 
   changedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
 

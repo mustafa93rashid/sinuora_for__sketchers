@@ -5,7 +5,11 @@ const mongoose = require("mongoose");
 
 const ORDER_STATUSES = [
   "New",
+  // "Preparing" is kept only for backward compatibility with orders that
+  // already reached it before this status was retired from the active
+  // workflow - new orders never enter it (see order.helper.js markPrepared).
   "Preparing",
+  "Scheduled",
   "Prepared",
   "Out For Delivery",
   "Delivered",
@@ -22,18 +26,42 @@ const isNonNegativeInteger = (value) =>
 const isPositiveInteger = (value) =>
   Number.isSafeInteger(value) && value > 0;
 
+// ==================== Preferred Delivery Time ====================
+
+const PREFERRED_DELIVERY_TIMES = [
+  "unspecified",
+  "morning",
+  "noon",
+  "afternoon",
+  "evening",
+];
+
 // ==================== Customer Schema ====================
 
 const customerSchema = new mongoose.Schema(
   {
+    // Optional: a customer's full name is nice-to-have, not required to
+    // create or keep an order - the primary mobile number is the
+    // authoritative identifier instead.
     name: {
       type: String,
-      required: true,
       trim: true,
       maxlength: 100,
     },
 
+    // The customer's primary mobile number. Kept optional at the schema
+    // level (document is fully re-validated on every save, no
+    // validateModifiedOnly) so historical orders stay saveable; required
+    // and format-checked for new/edited orders only, via
+    // orderInput.helper.js's `order()` normalizer.
     phone: {
+      type: String,
+      trim: true,
+      maxlength: 30,
+    },
+
+    // Optional secondary mobile number.
+    secondaryPhone: {
       type: String,
       trim: true,
       maxlength: 30,
@@ -45,23 +73,43 @@ const customerSchema = new mongoose.Schema(
       maxlength: 100,
     },
 
+    // Not schema-`required`/`enum`-restricted on purpose: this document is
+    // fully re-validated on every save (no validateModifiedOnly), so a
+    // historical order with an old free-text or missing governorate must
+    // stay saveable (status changes, returns, etc.). Required-and-must-be-
+    // one-of-IRAQI_GOVERNORATES is enforced only where new/edited values are
+    // actually accepted - orderInput.helper.js's `order()` normalizer.
     governorate: {
       type: String,
       trim: true,
       maxlength: 100,
     },
 
+    // Same reasoning as governorate above: optional at the schema level so
+    // orders created before city was required keep saving fine; required
+    // only through orderInput.helper.js for new/edited orders.
     city: {
       type: String,
       trim: true,
       maxlength: 100,
     },
 
+    // Superseded by nearestLandmark for new orders, but kept required: false
+    // (not removed) so existing orders' delivery address stays on the
+    // document and keeps rendering wherever it's still read.
     address: {
       type: String,
-      required: true,
       trim: true,
       maxlength: 500,
+    },
+
+    // Same reasoning as governorate above: optional at the schema level so
+    // orders created before this field existed keep saving fine; required
+    // only through orderInput.helper.js for new/edited orders.
+    nearestLandmark: {
+      type: String,
+      trim: true,
+      maxlength: 300,
     },
   },
   {
@@ -131,7 +179,7 @@ const orderItemSchema = new mongoose.Schema(
       min: 1,
       validate: {
         validator: isPositiveInteger,
-        message: "Quantity must be a positive safe integer",
+        message: "يجب أن تكون الكمية عددًا صحيحًا صالحًا وموجبًا",
       },
     },
 
@@ -141,7 +189,7 @@ const orderItemSchema = new mongoose.Schema(
       min: 0,
       validate: {
         validator: isNonNegativeInteger,
-        message: "Unit price must be a non-negative safe integer",
+        message: "يجب أن يكون سعر الوحدة عددًا صحيحًا صالحًا غير سالب",
       },
     },
 
@@ -151,7 +199,7 @@ const orderItemSchema = new mongoose.Schema(
       min: 0,
       validate: {
         validator: isNonNegativeInteger,
-        message: "Total price must be a non-negative safe integer",
+        message: "يجب أن يكون السعر الإجمالي عددًا صحيحًا صالحًا غير سالب",
       },
     },
 
@@ -164,7 +212,7 @@ const orderItemSchema = new mongoose.Schema(
       validate: {
         validator: (value) =>
           value === null || isNonNegativeInteger(value),
-        message: "Unit cost must be a non-negative safe integer",
+        message: "يجب أن تكون تكلفة الوحدة عددًا صحيحًا صالحًا غير سالب",
       },
     },
 
@@ -175,7 +223,7 @@ const orderItemSchema = new mongoose.Schema(
       validate: {
         validator: (value) =>
           value === null || isNonNegativeInteger(value),
-        message: "Total cost must be a non-negative safe integer",
+        message: "يجب أن تكون التكلفة الإجمالية عددًا صحيحًا صالحًا غير سالب",
       },
     },
 
@@ -187,7 +235,7 @@ const orderItemSchema = new mongoose.Schema(
       min: 0,
       validate: {
         validator: isNonNegativeInteger,
-        message: "Invalid dispatched quantity",
+        message: "كمية الشحن غير صالحة",
       },
     },
 
@@ -197,7 +245,7 @@ const orderItemSchema = new mongoose.Schema(
       min: 0,
       validate: {
         validator: isNonNegativeInteger,
-        message: "Invalid delivered quantity",
+        message: "كمية التسليم غير صالحة",
       },
     },
 
@@ -207,7 +255,7 @@ const orderItemSchema = new mongoose.Schema(
       min: 0,
       validate: {
         validator: isNonNegativeInteger,
-        message: "Invalid returned quantity",
+        message: "كمية الإرجاع غير صالحة",
       },
     },
 
@@ -217,7 +265,7 @@ const orderItemSchema = new mongoose.Schema(
       min: 0,
       validate: {
         validator: isNonNegativeInteger,
-        message: "Invalid cancelled quantity",
+        message: "كمية الإلغاء غير صالحة",
       },
     },
 
@@ -231,6 +279,52 @@ const orderItemSchema = new mongoose.Schema(
     priceExceptionReasons: {
       type: [String],
       default: [],
+    },
+
+    // ==================== Reservation Source (Incoming Inventory) ====================
+    // "physical" (default, and the only source that existed before this
+    // feature) reserves against ProductVariant.stockQuantity directly via
+    // inventoryHelper.reserveStock - physicalReservedQuantity always equals
+    // quantity for these. "incoming" pre-reserves against a specific
+    // IncomingBatch instead (incomingInventory.helper.preReserve) and starts
+    // with physicalReservedQuantity at 0; receiving that batch converts all
+    // or part of it into a real physical reservation via FIFO (section 6),
+    // incrementing physicalReservedQuantity without ever changing `quantity`
+    // or `reservationSource` themselves. The gap (quantity -
+    // physicalReservedQuantity) is exactly what's still "بانتظار وصول
+    // البضاعة" for this line (section 8).
+
+    reservationSource: {
+      type: String,
+      enum: ["physical", "incoming"],
+      default: "physical",
+    },
+
+    incomingBatch: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "IncomingBatch",
+      default: null,
+    },
+
+    physicalReservedQuantity: {
+      type: Number,
+      // Every order item created before this feature existed was reserved
+      // against physical stock in full, with no stored
+      // physicalReservedQuantity field at all - hydrating one of those
+      // documents must default this to the item's full quantity, never 0,
+      // or hasAwaitingStock (order.helper.js) would misread every
+      // pre-existing order as "awaiting stock" (section 9/13: preserve
+      // backward compatibility). Never actually invoked for a document this
+      // code constructs itself - prepareOrderItem always sets this field
+      // explicitly.
+      default: function () {
+        return this.quantity ?? 0;
+      },
+      min: 0,
+      validate: {
+        validator: isNonNegativeInteger,
+        message: "كمية الحجز الفعلي غير صالحة",
+      },
     },
 
     // ==================== Product Snapshot ====================
@@ -272,7 +366,7 @@ const orderSchema = new mongoose.Schema(
           Array.isArray(items) &&
           items.length >= 1 &&
           items.length <= 100,
-        message: "Order must contain between 1 and 100 items",
+        message: "يجب أن يحتوي الطلب على ما بين 1 و100 عنصر",
       },
     },
 
@@ -395,6 +489,44 @@ const orderSchema = new mongoose.Schema(
       default: null,
     },
 
+    // ==================== Scheduling ====================
+    // Always reflects the CURRENT (latest) schedule - a reschedule simply
+    // overwrites these in place. Earlier schedule/reschedule events remain
+    // recoverable from OrderStatusHistory (saveHistory records reason/note
+    // on every schedule/reschedule call), satisfying the requirement to
+    // keep historical scheduling reasons even though the banner only shows
+    // the current one.
+
+    scheduledFor: {
+      type: Date,
+      default: null,
+    },
+
+    schedulingReason: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+      default: null,
+    },
+
+    schedulingNote: {
+      type: String,
+      trim: true,
+      maxlength: 1000,
+      default: null,
+    },
+
+    scheduledBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+
+    scheduledAt: {
+      type: Date,
+      default: null,
+    },
+
     // ==================== Follow-up Status ====================
 
     followUpCompleted: {
@@ -411,6 +543,14 @@ const orderSchema = new mongoose.Schema(
       maxlength: 1000,
     },
 
+    // ==================== Delivery Preferences ====================
+
+    preferredDeliveryTime: {
+      type: String,
+      enum: PREFERRED_DELIVERY_TIMES,
+      default: "unspecified",
+    },
+
     // ==================== Idempotency ====================
 
     idempotencyKey: {
@@ -420,6 +560,97 @@ const orderSchema = new mongoose.Schema(
 
     idempotencyHash: {
       type: String,
+    },
+
+    // ==================== Shipping Integration (Al-Waseet) ====================
+    // Additive only - undefined on every order until a shipping location is
+    // actually set (orderHelper.setShippingLocation). Never touches status,
+    // totals, or inventory. `integrationStatus` stays "not_registered" until
+    // a real order-registration flow exists (Phase 4+, gated behind
+    // ALWASEET_ENABLED) - this phase only stores the destination mapping.
+
+    shipping: {
+      type: new mongoose.Schema(
+        {
+          provider: {
+            type: String,
+            enum: ["alwaseet"],
+            default: undefined,
+          },
+          cityId: { type: String, default: null },
+          cityName: { type: String, default: null },
+          regionId: { type: String, default: null },
+          regionName: { type: String, default: null },
+          packageSizeId: { type: String, default: null },
+          packageSizeLabel: { type: String, default: null },
+          integrationStatus: {
+            type: String,
+            enum: [
+              "not_registered",
+              "registering",
+              "registered",
+              "failed",
+              "pending_unconfirmed",
+            ],
+            default: "not_registered",
+          },
+          externalOrderId: { type: String, default: null },
+          // Raw, token-bearing qr_link - never leaves the Backend. Stripped
+          // out of every serialized response (orderHelper.serialize) in
+          // favor of a boolean `hasReceipt` flag.
+          receiptUrl: { type: String, default: null },
+          // Al-Waseet's own financial breakdown from a successful
+          // create-order response, stored verbatim for reconciliation only -
+          // never fed back into order.totalAmount/subtotal/deliveryFee and
+          // never treated as a confirmed final settlement on its own (see
+          // alwaseetMapping.helper.js computeCodAmount). Al-Waseet returns
+          // some of these as numbers and some as numeric strings - Number
+          // fields below cast either automatically; pickupId/
+          // merchantCreatedAt are kept as plain strings since Al-Waseet
+          // never documents their exact format.
+          providerFinancials: {
+            type: new mongoose.Schema(
+              {
+                price: { type: Number, default: null },
+                companyPrice: { type: Number, default: null },
+                merchantPrice: { type: Number, default: null },
+                cashFee: { type: Number, default: null },
+                cityFees: { type: Number, default: null },
+                pickupId: { type: String, default: null },
+                merchantCreatedAt: { type: String, default: null },
+              },
+              { _id: false }
+            ),
+            default: null,
+          },
+          externalStatus: { type: String, default: null },
+          externalStatusId: { type: Number, default: null },
+          lastSyncedAt: { type: Date, default: null },
+          // Transient claim lock set only while a registration attempt is
+          // in flight (the atomic duplicate-prevention guard) - always
+          // cleared back to null once that attempt resolves, success or
+          // failure.
+          registeringBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null,
+          },
+          // Permanent - set once, on the successful registration, and
+          // never cleared afterward (distinct from registeringBy above).
+          registeredBy: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+            default: null,
+          },
+          registeredAt: { type: Date, default: null },
+          lastError: {
+            message: { type: String, default: null },
+            at: { type: Date, default: null },
+          },
+        },
+        { _id: false }
+      ),
+      default: undefined,
     },
   },
   {
@@ -447,7 +678,7 @@ orderItemSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "quantity",
-      "Order item quantities must be valid integers"
+      "يجب أن تكون كميات عنصر الطلب أعدادًا صحيحة صالحة"
     );
 
     return;
@@ -458,7 +689,7 @@ orderItemSchema.pre("validate", function () {
   if (this.dispatchedQuantity > this.quantity) {
     this.invalidate(
       "dispatchedQuantity",
-      "Dispatched quantity exceeds ordered quantity"
+      "كمية الشحن تتجاوز الكمية المطلوبة"
     );
   }
 
@@ -470,7 +701,7 @@ orderItemSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "returnedQuantity",
-      "Delivered and returned quantities exceed dispatched quantity"
+      "كميتا التسليم والإرجاع تتجاوزان كمية الشحن"
     );
   }
 
@@ -482,7 +713,7 @@ orderItemSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "cancelledQuantity",
-      "Dispatched and cancelled quantities exceed ordered quantity"
+      "كميتا الشحن والإلغاء تتجاوزان الكمية المطلوبة"
     );
   }
 
@@ -499,7 +730,43 @@ orderItemSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "totalPrice",
-      "Item total price does not match quantity and unit price"
+      "السعر الإجمالي للعنصر لا يتطابق مع الكمية وسعر الوحدة"
+    );
+  }
+
+  // ==================== Validate Reservation Source ====================
+
+  if (this.physicalReservedQuantity > this.quantity) {
+    this.invalidate(
+      "physicalReservedQuantity",
+      "لا يمكن أن تتجاوز كمية الحجز الفعلي كمية العنصر"
+    );
+  }
+
+  if (this.reservationSource === "incoming" && !this.incomingBatch) {
+    this.invalidate(
+      "incomingBatch",
+      "دفعة المخزون القادم مطلوبة لمصدر حجز قيد الوصول"
+    );
+  }
+
+  if (this.reservationSource === "physical" && this.incomingBatch) {
+    this.invalidate(
+      "incomingBatch",
+      "لا يمكن ربط دفعة مخزون قادم بعنصر مصدره المخزون الفعلي"
+    );
+  }
+
+  // A physical-source item is always reserved in full atomically at
+  // creation - it can never sit partially reserved the way an
+  // incoming-source item does while awaiting conversion.
+  if (
+    this.reservationSource === "physical" &&
+    this.physicalReservedQuantity !== this.quantity
+  ) {
+    this.invalidate(
+      "physicalReservedQuantity",
+      "يجب أن تساوي كمية الحجز الفعلي الكمية الكاملة لعنصر مصدره المخزون الفعلي"
     );
   }
 
@@ -516,7 +783,7 @@ orderItemSchema.pre("validate", function () {
   if (hasUnitCost !== hasTotalCost) {
     this.invalidate(
       "totalCost",
-      "Unit cost and total cost must be provided together"
+      "يجب توفير تكلفة الوحدة والتكلفة الإجمالية معًا"
     );
 
     return;
@@ -536,7 +803,7 @@ orderItemSchema.pre("validate", function () {
     ) {
       this.invalidate(
         "totalCost",
-        "Item total cost does not match quantity and unit cost"
+        "التكلفة الإجمالية للعنصر لا تتطابق مع الكمية وتكلفة الوحدة"
       );
     }
   }
@@ -560,7 +827,7 @@ orderSchema.pre("validate", function () {
   if (!phone && !instagram) {
     this.invalidate(
       "customer",
-      "Customer phone or Instagram username is required"
+      "رقم هاتف العميل أو اسم مستخدم إنستغرام مطلوب"
     );
   }
 
@@ -574,7 +841,7 @@ orderSchema.pre("validate", function () {
     if (variants.has(variantId)) {
       this.invalidate(
         "items",
-        "Duplicate product variant in order"
+        "صنف منتج مكرر في الطلب"
       );
     }
 
@@ -596,7 +863,7 @@ orderSchema.pre("validate", function () {
     if (!isNonNegativeInteger(this[field])) {
       this.invalidate(
         field,
-        "Amount must be a non-negative safe integer"
+        "يجب أن يكون المبلغ عددًا صحيحًا صالحًا غير سالب"
       );
     }
   }
@@ -614,7 +881,7 @@ orderSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "subtotal",
-      "Subtotal does not match order items"
+      "المجموع الفرعي لا يتطابق مع عناصر الطلب"
     );
   }
 
@@ -634,7 +901,7 @@ orderSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "totalAmount",
-      "Invalid order total amount"
+      "المبلغ الإجمالي للطلب غير صالح"
     );
   }
 
@@ -652,7 +919,7 @@ orderSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "deliveredAmount",
-      "Delivered amount does not match delivered items"
+      "المبلغ المُسلَّم لا يتطابق مع العناصر المُسلَّمة"
     );
   }
 
@@ -670,7 +937,7 @@ orderSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "returnedAmount",
-      "Returned amount does not match returned items"
+      "مبلغ الإرجاع لا يتطابق مع العناصر المُرجَعة"
     );
   }
 
@@ -701,7 +968,7 @@ orderSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "followUpCompleted",
-      "Cannot complete follow-up while items remain unresolved"
+      "لا يمكن إنهاء المتابعة أثناء وجود عناصر غير مكتملة"
     );
   }
 
@@ -713,7 +980,7 @@ orderSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "followUpCompleted",
-      "Final order status requires completed follow-up"
+      "تتطلب حالة الطلب النهائية اكتمال المتابعة"
     );
   }
 
@@ -729,7 +996,7 @@ orderSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "status",
-      "Delivered order must have all dispatched items delivered"
+      "يجب أن تكون جميع العناصر المشحونة مُسلَّمة في الطلب المُسلَّم"
     );
   }
 
@@ -745,7 +1012,7 @@ orderSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "status",
-      "Returned order must have all dispatched items returned"
+      "يجب أن تكون جميع العناصر المشحونة مُرجَعة في الطلب المُرجَع"
     );
   }
 
@@ -761,7 +1028,7 @@ orderSchema.pre("validate", function () {
   ) {
     this.invalidate(
       "status",
-      "Cancelled order must have all items cancelled"
+      "يجب أن تكون جميع عناصر الطلب الملغى ملغاة"
     );
   }
 });
@@ -786,6 +1053,21 @@ orderSchema.index({
   followUpCompleted: 1,
   status: 1,
   createdAt: -1,
+});
+
+// Supports the Orders page's governorate filter combined with the date
+// range and newest/oldest sort.
+orderSchema.index({
+  "customer.governorate": 1,
+  createdAt: -1,
+});
+
+// Supports the FIFO pre-order conversion scan (incomingInventory.helper's
+// receiveBatch) - finds every order with a line still pre-reserved against
+// a given batch, oldest first.
+orderSchema.index({
+  "items.incomingBatch": 1,
+  createdAt: 1,
 });
 
 // ==================== Order Idempotency Index ====================

@@ -17,8 +17,8 @@ export default function Profile() {
   return (
     <>
       <PageTitle
-        title="My profile"
-        description="Your details and account security, in one place."
+        title="الملف الشخصي"
+        description="بياناتك وأمان حسابك، في مكان واحد."
       />
       <div
         className={
@@ -26,9 +26,7 @@ export default function Profile() {
         }
       >
         <div>
-          <section
-            className={PANEL_PADDED_CLASS}
-          >
+          <section className={PANEL_PADDED_CLASS}>
             <div
               className={
                 "profile-summary flex items-center gap-[17px] mb-[22px] [&_h2]:mb-[5px] [&_p]:m-0"
@@ -40,7 +38,7 @@ export default function Profile() {
                     "profile-photo w-[60px] h-[60px] rounded-full object-cover"
                   }
                   src={user.avatar.url}
-                  alt="Profile"
+                  alt="الملف الشخصي"
                 />
               ) : (
                 <span
@@ -59,16 +57,21 @@ export default function Profile() {
               </div>
             </div>
             <FieldsForm
-              submit="Update profile"
+              submit="تحديث الملف الشخصي"
               fields={[
                 {
                   name: "fullName",
-                  label: "Full name",
+                  label: "الاسم الكامل",
                   required: true,
                   value: user?.fullName,
                 },
-                { name: "phone", label: "Phone number", value: user?.phone },
-                { name: "avatar", label: "Profile image", type: "file" },
+                {
+                  name: "phone",
+                  label: "رقم الهاتف",
+                  type: "tel",
+                  value: user?.phone,
+                },
+                { name: "avatar", label: "صورة الملف الشخصي", type: "file" },
               ]}
               onSubmit={async (data) => {
                 if (!data.get("phone")) data.delete("phone");
@@ -87,42 +90,40 @@ export default function Profile() {
                     .catch(setError)
                 }
               >
-                Remove profile image
+                إزالة صورة الملف الشخصي
               </Button>
             )}
             {error != null && <ErrorBox error={error} />}
           </section>
         </div>
         <aside>
-          <section
-            className={PANEL_PADDED_CLASS}
-          >
-            <h2>Change email</h2>
+          <section className={PANEL_PADDED_CLASS}>
+            <h2>تغيير البريد الإلكتروني</h2>
             <p className={"muted text-muted-foreground font-normal"}>
-              Current: {user?.email}
+              الحالي: <span dir="ltr">{user?.email}</span>
             </p>
             <FieldsForm
               key={String(emailStep)}
-              submit={emailStep ? "Verify new email" : "Send verification code"}
+              submit={emailStep ? "تحقق من البريد الجديد" : "إرسال رمز التحقق"}
               fields={
                 emailStep
                   ? [
                       {
                         name: "verificationCode",
-                        label: "6-digit verification code",
+                        label: "رمز تحقق من 6 أرقام",
                         required: true,
                       },
                     ]
                   : [
                       {
                         name: "newEmail",
-                        label: "New email",
+                        label: "البريد الإلكتروني الجديد",
                         type: "email",
                         required: true,
                       },
                       {
                         name: "currentPassword",
-                        label: "Current password",
+                        label: "كلمة المرور الحالية",
                         type: "password",
                         required: true,
                       },
@@ -139,39 +140,35 @@ export default function Profile() {
               }}
             />
           </section>
-          <section
-            className={PANEL_PADDED_CLASS}
-          >
-            <h2>Change password</h2>
+          <section className={PANEL_PADDED_CLASS}>
+            <h2>تغيير كلمة المرور</h2>
             <p className={"muted text-muted-foreground font-normal"}>
-              A verification code will be sent to your email. Changing your
-              password ends your session.
+              سيتم إرسال رمز تحقق إلى بريدك الإلكتروني. تغيير كلمة المرور سينهي
+              جلستك الحالية.
             </p>
             <FieldsForm
               key={String(passwordStep)}
               submit={
-                passwordStep
-                  ? "Verify & change password"
-                  : "Send verification code"
+                passwordStep ? "تحقق وغيّر كلمة المرور" : "إرسال رمز التحقق"
               }
               fields={
                 passwordStep
                   ? [
                       {
                         name: "verificationCode",
-                        label: "6-digit verification code",
+                        label: "رمز تحقق من 6 أرقام",
                         required: true,
                       },
                       {
                         name: "newPassword",
-                        label: "New password",
+                        label: "كلمة المرور الجديدة",
                         type: "password",
                         required: true,
-                        hint: "8–128 characters: uppercase, lowercase, number and special character.",
+                        hint: "8 إلى 128 حرفًا: حروف كبيرة وصغيرة، رقم، ورمز خاص.",
                       },
                       {
                         name: "confirmPassword",
-                        label: "Confirm password",
+                        label: "تأكيد كلمة المرور",
                         type: "password",
                         required: true,
                       },
@@ -179,7 +176,7 @@ export default function Profile() {
                   : [
                       {
                         name: "currentPassword",
-                        label: "Current password",
+                        label: "كلمة المرور الحالية",
                         type: "password",
                         required: true,
                       },
@@ -190,7 +187,7 @@ export default function Profile() {
                   passwordStep &&
                   data.get("newPassword") !== data.get("confirmPassword")
                 )
-                  throw new Error("Passwords do not match.");
+                  throw new Error("كلمتا المرور غير متطابقتين.");
                 await api(
                   `/auth/change-password/${passwordStep ? "verify" : "request"}`,
                   { method: "POST", body: Object.fromEntries(data) },
