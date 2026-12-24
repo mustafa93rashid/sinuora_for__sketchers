@@ -105,7 +105,7 @@ const EVENT_CONFIG: Record<string, EventConfig> = {
     tone: "alert",
     icon: Truck,
     render: (p) => ({
-      title: `إشكال جديد من واسعيت - ${p.orderNumber}`,
+      title: `إشكال جديد من شركة الوسيط - ${p.orderNumber}`,
       body: p.externalStatus || "تم رصد إشكال تلقائياً",
       to: `/orders/${p.orderId}`,
     }),

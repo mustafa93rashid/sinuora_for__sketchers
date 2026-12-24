@@ -65,7 +65,7 @@ export async function printSinuoraReceipt(order: Order) {
   if (!qrId) {
     // Only enabled after a successful registration - see
     // canPrintSinuoraReceipt. Never fabricate a placeholder id here.
-    throw new Error("لا يوجد رقم شحنة واسعيت حقيقي لهذا الطلب بعد");
+    throw new Error("لا يوجد رقم شحنة شركة الوسيط حقيقي لهذا الطلب بعد");
   }
 
   // Library-generated SVG markup from a value we control (the real

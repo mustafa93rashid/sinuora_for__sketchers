@@ -1154,7 +1154,7 @@ class OrderHelper {
 
       if (preflight.shipping?.integrationStatus === "registered") {
         this.fail(
-          "تم تسجيل الشحنة لدى واسعيت بالفعل - لا يمكن تعديل بيانات قد تتعارض مع الشحنة المسجلة",
+          "تم تسجيل الشحنة لدى شركة الوسيط بالفعل - لا يمكن تعديل بيانات قد تتعارض مع الشحنة المسجلة",
           409
         );
       }
@@ -1209,7 +1209,7 @@ class OrderHelper {
       // happened.
       if (touchesAlwaseetPayload && order.shipping?.integrationStatus === "registered") {
         this.fail(
-          "تم تسجيل الشحنة لدى واسعيت بالفعل - لا يمكن تعديل بيانات قد تتعارض مع الشحنة المسجلة",
+          "تم تسجيل الشحنة لدى شركة الوسيط بالفعل - لا يمكن تعديل بيانات قد تتعارض مع الشحنة المسجلة",
           409
         );
       }
@@ -2394,7 +2394,7 @@ class OrderHelper {
     const trimmedRegionId = typeof regionId === "string" ? regionId.trim() : "";
 
     if (!trimmedRegionId) {
-      this.fail("يجب اختيار منطقة واسعيت", 422);
+      this.fail("يجب اختيار منطقة شركة الوسيط", 422);
     }
 
     // Verified server-side against the live region list for this city -
@@ -2474,7 +2474,7 @@ class OrderHelper {
     }
 
     if (order.shipping?.integrationStatus === "registered") {
-      this.fail("تم تسجيل الشحنة لدى واسعيت بالفعل - لا يمكن تغيير موقعها", 409);
+      this.fail("تم تسجيل الشحنة لدى شركة الوسيط بالفعل - لا يمكن تغيير موقعها", 409);
     }
 
     const resolved = await this.resolveShippingSelection({
@@ -2485,7 +2485,7 @@ class OrderHelper {
 
     if (!resolved.supported) {
       this.fail(
-        `لا يدعم واسعيت محافظة "${order.customer.governorate}" حاليًا`,
+        `لا تدعم شركة الوسيط محافظة "${order.customer.governorate}" حاليًا`,
         422
       );
     }
@@ -2524,12 +2524,12 @@ class OrderHelper {
 
     if (!mapping.supported) {
       reasons.push(
-        `لا يدعم واسعيت محافظة "${order.customer?.governorate || ""}" حاليًا`
+        `لا تدعم شركة الوسيط محافظة "${order.customer?.governorate || ""}" حاليًا`
       );
     }
 
     if (!mapping.normalizedMobile) {
-      reasons.push("رقم الهاتف الأساسي غير صالح لإرساله إلى واسعيت");
+      reasons.push("رقم الهاتف الأساسي غير صالح لإرساله إلى شركة الوسيط");
     }
 
     if (!order.customer?.name?.trim()) {
@@ -2543,7 +2543,7 @@ class OrderHelper {
     const shipping = order.shipping;
 
     if (!shipping?.regionId) {
-      reasons.push("يجب تحديد منطقة واسعيت أولًا");
+      reasons.push("يجب تحديد منطقة شركة الوسيط أولًا");
     } else if (!shipping?.packageSizeId) {
       reasons.push("حجم الطرد غير محدد");
     }
@@ -2551,7 +2551,7 @@ class OrderHelper {
     const integrationStatus = shipping?.integrationStatus || "not_registered";
 
     if (integrationStatus === "registered") {
-      reasons.push("تم تسجيل الشحنة مسبقًا لدى واسعيت");
+      reasons.push("تم تسجيل الشحنة مسبقًا لدى شركة الوسيط");
     } else if (integrationStatus === "registering") {
       reasons.push("تسجيل الشحنة قيد التنفيذ حاليًا");
     } else if (integrationStatus === "pending_unconfirmed") {
@@ -2646,8 +2646,8 @@ class OrderHelper {
         fromStatus: claimed.status,
         toStatus: claimed.status,
         user,
-        reason: "تسجيل الشحنة لدى واسعيت",
-        note: `رقم شحنة واسعيت: ${data.qr_id}`,
+        reason: "تسجيل الشحنة لدى شركة الوسيط",
+        note: `رقم شحنة شركة الوسيط: ${data.qr_id}`,
       });
     } catch (error) {
       const isAmbiguous = error.ambiguous === true;
@@ -2669,8 +2669,8 @@ class OrderHelper {
         toStatus: claimed.status,
         user,
         reason: isAmbiguous
-          ? "تسجيل الشحنة لدى واسعيت - نتيجة غير مؤكدة"
-          : "فشل تسجيل الشحنة لدى واسعيت",
+          ? "تسجيل الشحنة لدى شركة الوسيط - نتيجة غير مؤكدة"
+          : "فشل تسجيل الشحنة لدى شركة الوسيط",
         note: error.message,
       });
 

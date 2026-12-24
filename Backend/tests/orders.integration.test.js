@@ -1620,7 +1620,7 @@ test("Orders on an isolated MongoDB replica set", { skip: !process.env.MONGOD_BI
       ),
       (error) => {
         assert.equal(error.statusCode, 422);
-        assert.match(error.message, /منطقة واسعيت/);
+        assert.match(error.message, /منطقة شركة الوسيط/);
         return true;
       }
     );
@@ -1719,7 +1719,7 @@ test("Orders on an isolated MongoDB replica set", { skip: !process.env.MONGOD_BI
     assert.equal(await Movement.countDocuments({ order: id, type: "SALE" }), 0);
 
     const history = await History.find({ order: id }).sort({ createdAt: 1 });
-    const entry = history.find((h) => h.reason === "تسجيل الشحنة لدى واسعيت");
+    const entry = history.find((h) => h.reason === "تسجيل الشحنة لدى شركة الوسيط");
     assert.ok(entry);
     assert.equal(String(entry.changedBy), String(manager._id));
     assert.equal(entry.fromStatus, "Prepared");
@@ -1798,7 +1798,7 @@ test("Orders on an isolated MongoDB replica set", { skip: !process.env.MONGOD_BI
       helper.registerShipment({ user: manager, id }),
       (error) => {
         assert.equal(error.statusCode, 422);
-        assert.match(error.message, /منطقة واسعيت/);
+        assert.match(error.message, /منطقة شركة الوسيط/);
         return true;
       },
     );
@@ -2059,7 +2059,7 @@ test("Orders on an isolated MongoDB replica set", { skip: !process.env.MONGOD_BI
     const issues = await OrderIssue.find({ order: id });
     assert.equal(issues.length, 1);
     assert.equal(issues[0].events[0].action, "alwaseet_return_status");
-    assert.equal(issues[0].description, "تحديث حالة الشحنة لدى واسعيت: قيد الارجاع الى التاجر (في عهدة المندوب)");
+    assert.equal(issues[0].description, "تحديث حالة الشحنة لدى شركة الوسيط: قيد الارجاع الى التاجر (في عهدة المندوب)");
   });
 
   await t.test("Sync ignores placeholder notes and non-triggering statuses, but still updates externalStatus bookkeeping", async () => {

@@ -496,8 +496,8 @@ class OrderIssueHelper {
 
   buildIssueDescription = ({ issueNotes, statusLabel }) => {
     if (isMeaningfulIssueNote(issueNotes)) return issueNotes.trim();
-    if (statusLabel) return `تحديث حالة الشحنة لدى واسعيت: ${statusLabel}`;
-    return "تحديث تلقائي من واسعيت";
+    if (statusLabel) return `تحديث حالة الشحنة لدى شركة الوسيط: ${statusLabel}`;
+    return "تحديث تلقائي من شركة الوسيط";
   };
 
   // Applies ONE Al-Waseet order record (the shape returned by
@@ -636,7 +636,7 @@ class OrderIssueHelper {
     const order = await orderHelper.getAccessibleOrder(user, id);
 
     if (!order.shipping?.externalOrderId) {
-      this.fail("لا يوجد رقم شحنة واسعيت مُسجَّل لهذا الطلب لمزامنته", 422);
+      this.fail("لا يوجد رقم شحنة شركة الوسيط مُسجَّل لهذا الطلب لمزامنته", 422);
     }
 
     let records;

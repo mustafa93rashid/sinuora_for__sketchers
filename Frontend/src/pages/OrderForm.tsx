@@ -525,14 +525,14 @@ export default function OrderForm() {
             name === "nearestLandmark"
               ? "مثال: بالقرب من جامع الرحمن"
               : name === "city" && governorate && !supported
-                ? "لا يدعم واسعيت هذه المحافظة - أدخل المدينة يدويًا"
+                ? "لا تدعم شركة الوسيط هذه المحافظة - أدخل المدينة يدويًا"
                 : label
           }
         />
       )}
       {name === "city" && governorate && !supported && (
         <small className={"text-[#af8131]"}>
-          لا يدعم واسعيت محافظة «{governorate}» حاليًا - أدخل المدينة يدويًا.
+          لا تدعم شركة الوسيط محافظة «{governorate}» حاليًا - أدخل المدينة يدويًا.
         </small>
       )}
       {name === "city" && shippingError && (
@@ -685,7 +685,7 @@ export default function OrderForm() {
                 {renderField("governorate", "المحافظة", true)}
                 {renderField(
                   "city",
-                  supported ? "المنطقة (واسعيت)" : "المدينة",
+                  supported ? "المنطقة (شركة الوسيط)" : "المدينة",
                   true,
                 )}
                 {renderField("nearestLandmark", "أقرب نقطة دالة", true)}

@@ -254,7 +254,7 @@ function attributedTo(
   entity: { fullName: string } | string | null | undefined,
   isAutomatic: boolean,
 ) {
-  if (isAutomatic) return "واسعيت";
+  if (isAutomatic) return "شركة الوسيط";
   if (entity && typeof entity === "object") return entity.fullName;
   return "عضو الفريق";
 }
@@ -687,7 +687,7 @@ const CONNECTION_STATUS_LABELS: Record<AlwaseetSyncStatus["connectionStatus"], s
   not_configured: "غير مُهيّأ",
   never_run: "لم تتم المزامنة بعد",
   ok: "متصل",
-  permission_denied: "مرفوض من واسعيت (صلاحيات)",
+  permission_denied: "مرفوض من شركة الوسيط (صلاحيات)",
   error: "خطأ في الاتصال",
 };
 const CONNECTION_STATUS_ICON: Record<
@@ -1300,7 +1300,7 @@ export function Orders() {
                   onChange={(e) => set("issueSource", e.target.value)}
                 >
                   <option value="all">جميع الإشكالات</option>
-                  <option value="alwaseet">إشكالات الوسيط</option>
+                  <option value="alwaseet">إشكالات شركة الوسيط</option>
                   <option value="internal">الإشكالات الداخلية</option>
                 </select>
                 <select
@@ -1647,7 +1647,7 @@ function ShippingPanel({ order }: { order: Order }) {
   return (
     <section className={PANEL_PADDED_CLASS}>
       <h3>
-        <Truck size={17} /> شحن واسعيت
+        <Truck size={17} /> شحن شركة الوسيط
       </h3>
       <p>
         <span
@@ -1676,8 +1676,8 @@ function ShippingPanel({ order }: { order: Order }) {
           }
           dir="auto"
         >
-          لا يدعم واسعيت محافظة «{mapping.governorate}» حاليًا. لا يمكن تحديد
-          موقع شحن لهذا الطلب عبر واسعيت.
+          لا تدعم شركة الوسيط محافظة «{mapping.governorate}» حاليًا. لا يمكن تحديد
+          موقع شحن لهذا الطلب عبر شركة الوسيط.
         </p>
       ) : (
         <>
@@ -1690,13 +1690,13 @@ function ShippingPanel({ order }: { order: Order }) {
             {shipping?.packageSizeLabel || "سيُحدَّد تلقائيًا عند الحفظ"}
           </p>
           {shipping?.externalOrderId && (
-            <p dir="ltr">رقم شحنة الوسيط: {shipping.externalOrderId}</p>
+            <p dir="ltr">رقم شحنة شركة الوسيط: {shipping.externalOrderId}</p>
           )}
           {integrationStatus === "registered" && (
             <p dir="auto">
               الحالة الخارجية:{" "}
               {shipping?.externalStatus ||
-                "غير متاحة حاليًا - صلاحية الاستعلام عن الحالة مرفوضة من واسعيت لهذا الحساب"}
+                "غير متاحة حاليًا - صلاحية الاستعلام عن الحالة مرفوضة من شركة الوسيط لهذا الحساب"}
             </p>
           )}
           {shipping?.registeredAt && (
@@ -1721,7 +1721,7 @@ function ShippingPanel({ order }: { order: Order }) {
             </p>
           )}
           {mapping.normalizedMobile && (
-            <p dir="ltr">الرقم المُرسل لواسعيت: {mapping.normalizedMobile}</p>
+            <p dir="ltr">الرقم المُرسل لشركة الوسيط: {mapping.normalizedMobile}</p>
           )}
           {!eligibility?.eligible &&
             integrationStatus !== "registered" &&
@@ -1755,7 +1755,7 @@ function ShippingPanel({ order }: { order: Order }) {
                     <RotateCcw size={15} /> إعادة المحاولة
                   </>
                 ) : (
-                  "تسجيل الشحنة لدى الوسيط"
+                  "تسجيل الشحنة لدى شركة الوسيط"
                 )}
               </Button>
             )}
@@ -1767,7 +1767,7 @@ function ShippingPanel({ order }: { order: Order }) {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    <Printer size={15} /> طباعة وصل الوسيط
+                    <Printer size={15} /> طباعة وصل شركة الوسيط
                   </a>
                 </Button>
                 <Button variant="secondary" asChild>
@@ -1820,10 +1820,10 @@ function ShippingPanel({ order }: { order: Order }) {
         </>
       )}
       <Modal
-        title="تحديد منطقة واسعيت"
+        title="تحديد منطقة شركة الوسيط"
         open={locationOpen}
         onOpenChange={setLocationOpen}
-        description="اختر المنطقة المطابقة لعنوان العميل ضمن واسعيت. القائمة مأخوذة مباشرة من واسعيت."
+        description="اختر المنطقة المطابقة لعنوان العميل ضمن شركة الوسيط. القائمة مأخوذة مباشرة من شركة الوسيط."
       >
         {regionsQuery.isPending ? (
           <Loading />
@@ -1864,7 +1864,7 @@ function ShippingPanel({ order }: { order: Order }) {
         title="تأكيد تسجيل الشحنة"
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        description="راجع بيانات الشحنة قبل إرسالها إلى واسعيت. لا يمكن التراجع عن التسجيل بعد تأكيده."
+        description="راجع بيانات الشحنة قبل إرسالها إلى شركة الوسيط. لا يمكن التراجع عن التسجيل بعد تأكيده."
       >
         <div
           className={
@@ -2129,7 +2129,7 @@ export function OrderDetail() {
                   </p>
                 )}
                 <p className={"text-[10.5px] text-[#9a7f55] mt-[6px]"}>
-                  لا يمكن تجهيز الطلب أو شحنه أو تسجيله لدى واسعيت حتى يصل كل
+                  لا يمكن تجهيز الطلب أو شحنه أو تسجيله لدى شركة الوسيط حتى يصل كل
                   العناصر التالية فعليًا ويتم حجزها.
                 </p>
                 <div
@@ -2286,7 +2286,7 @@ export function OrderDetail() {
                           dir="auto"
                           className={"text-[10.5px] text-[#51706e] mt-[4px]"}
                         >
-                          حالة الشحنة لدى واسعيت: {issue.externalStatus}
+                          حالة الشحنة لدى شركة الوسيط: {issue.externalStatus}
                           {issue.syncedAt && (
                             <> · آخر مزامنة: {dateTime(issue.syncedAt)}</>
                           )}

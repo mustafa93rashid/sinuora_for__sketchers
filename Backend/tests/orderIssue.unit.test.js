@@ -155,7 +155,7 @@ test("buildIssueDescription prefers the driver's real note, falls back to the st
   assert.equal(helper.buildIssueDescription({ issueNotes: "الزبون مسافر", statusLabel: "فعال" }), "الزبون مسافر");
   assert.equal(
     helper.buildIssueDescription({ issueNotes: "لا يوجد", statusLabel: "قيد الارجاع الى التاجر (في عهدة المندوب)" }),
-    "تحديث حالة الشحنة لدى واسعيت: قيد الارجاع الى التاجر (في عهدة المندوب)",
+    "تحديث حالة الشحنة لدى شركة الوسيط: قيد الارجاع الى التاجر (في عهدة المندوب)",
   );
-  assert.equal(helper.buildIssueDescription({ issueNotes: "", statusLabel: null }), "تحديث تلقائي من واسعيت");
+  assert.equal(helper.buildIssueDescription({ issueNotes: "", statusLabel: null }), "تحديث تلقائي من شركة الوسيط");
 });

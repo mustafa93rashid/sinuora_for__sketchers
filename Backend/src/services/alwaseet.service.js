@@ -114,9 +114,9 @@ const request = async ({ method = "GET", path, query = {}, form = null }) => {
       // Ambiguous outcome - the request may or may not have reached
       // Al-Waseet. Callers must treat this distinctly from a confirmed
       // failure and never blindly retry a mutating call on this path.
-      fail("انتهت مهلة الاتصال بواسعيت (نتيجة غير مؤكدة)", { code: "ALWASEET_TIMEOUT", ambiguous: true });
+      fail("انتهت مهلة الاتصال بشركة الوسيط (نتيجة غير مؤكدة)", { code: "ALWASEET_TIMEOUT", ambiguous: true });
     }
-    fail(`تعذّر الاتصال بواسعيت: ${error.message}`, { code: "ALWASEET_NETWORK_ERROR" });
+    fail(`تعذّر الاتصال بشركة الوسيط: ${error.message}`, { code: "ALWASEET_NETWORK_ERROR" });
   } finally {
     clearTimeout(timer);
   }
@@ -125,11 +125,11 @@ const request = async ({ method = "GET", path, query = {}, form = null }) => {
   try {
     body = await response.json();
   } catch {
-    fail(`استجابة غير صالحة من واسعيت (HTTP ${response.status})`, { code: "ALWASEET_BAD_RESPONSE", httpStatus: response.status });
+    fail(`استجابة غير صالحة من شركة الوسيط (HTTP ${response.status})`, { code: "ALWASEET_BAD_RESPONSE", httpStatus: response.status });
   }
 
   if (!body || body.status !== true) {
-    fail(body?.msg || `طلب واسعيت فشل (HTTP ${response.status})`, {
+    fail(body?.msg || `طلب شركة الوسيط فشل (HTTP ${response.status})`, {
       code: "ALWASEET_API_ERROR",
       httpStatus: response.status,
       errNum: body?.errNum,
@@ -149,7 +149,7 @@ const login = async ({ forceRefresh = false } = {}) => {
   if (!forceRefresh && cachedToken) return cachedToken;
 
   if (!config.isConfigured()) {
-    fail("بيانات اعتماد واسعيت غير مهيأة (ALWASEET_USERNAME / ALWASEET_PASSWORD)", { code: "ALWASEET_NOT_CONFIGURED" });
+    fail("بيانات اعتماد شركة الوسيط غير مهيأة (ALWASEET_USERNAME / ALWASEET_PASSWORD)", { code: "ALWASEET_NOT_CONFIGURED" });
   }
 
   const data = await request({
@@ -158,7 +158,7 @@ const login = async ({ forceRefresh = false } = {}) => {
     form: { username: config.USERNAME, password: config.PASSWORD },
   });
 
-  if (!data?.token) fail("لم يتم استلام رمز الدخول من واسعيت", { code: "ALWASEET_NO_TOKEN" });
+  if (!data?.token) fail("لم يتم استلام رمز الدخول من شركة الوسيط", { code: "ALWASEET_NO_TOKEN" });
 
   cachedToken = data.token;
   return cachedToken;
@@ -218,7 +218,7 @@ const getOrdersByIdsBulk = (ids) =>
 
 const createOrder = async (payload) => {
   if (!config.ENABLED) {
-    fail("تسجيل الشحنات لدى واسعيت غير مُفعّل حاليًا (ALWASEET_ENABLED=false)", {
+    fail("تسجيل الشحنات لدى شركة الوسيط غير مُفعّل حاليًا (ALWASEET_ENABLED=false)", {
       code: "ALWASEET_DISABLED",
       statusCode: 403,
     });
@@ -234,7 +234,7 @@ const createOrder = async (payload) => {
   const record = Array.isArray(data) ? data[0] : data;
 
   if (!record || record.qr_id === undefined || record.qr_id === null) {
-    fail("استجابة غير متوقعة من واسعيت عند إنشاء الطلب", { code: "ALWASEET_BAD_RESPONSE" });
+    fail("استجابة غير متوقعة من شركة الوسيط عند إنشاء الطلب", { code: "ALWASEET_BAD_RESPONSE" });
   }
 
   return record;
@@ -259,7 +259,7 @@ const fetchReceiptPdf = async (url) => {
     response = await fetch(url, { signal: controller.signal });
   } catch (error) {
     if (error.name === "AbortError") {
-      fail("انتهت مهلة جلب الإيصال من واسعيت", { code: "ALWASEET_TIMEOUT", ambiguous: true, statusCode: 504 });
+      fail("انتهت مهلة جلب الإيصال من شركة الوسيط", { code: "ALWASEET_TIMEOUT", ambiguous: true, statusCode: 504 });
     }
     fail(`تعذّر جلب الإيصال: ${error.message}`, { code: "ALWASEET_NETWORK_ERROR", statusCode: 502 });
   } finally {
@@ -267,7 +267,7 @@ const fetchReceiptPdf = async (url) => {
   }
 
   if (!response.ok) {
-    fail(`تعذّر جلب الإيصال من واسعيت (HTTP ${response.status})`, {
+    fail(`تعذّر جلب الإيصال من شركة الوسيط (HTTP ${response.status})`, {
       code: "ALWASEET_RECEIPT_FETCH_FAILED",
       httpStatus: response.status,
       statusCode: 502,
