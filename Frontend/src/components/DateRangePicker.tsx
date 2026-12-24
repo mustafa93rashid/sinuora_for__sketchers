@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useDismiss } from "../lib/useDismiss";
 import {
@@ -36,6 +37,23 @@ const shiftMonthKey = (key: string, delta: number) => {
   const date = new Date(Date.UTC(year, month + delta, 1));
   return monthKey(date.getUTCFullYear(), date.getUTCMonth());
 };
+const MOBILE_BREAKPOINT = 768;
+// Matches the `max-[768px]` breakpoint used throughout this component's
+// desktop markup - this is the one place that same breakpoint has to be
+// read from JS, to decide whether to render the mobile bottom sheet at all
+// (a structural change, not just a style one, so CSS alone can't do it).
+function useIsMobile(): boolean {
+  const [isMobile, setIsMobile] = useState(
+    () => window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`).matches,
+  );
+  useEffect(() => {
+    const mql = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT}px)`);
+    const onChange = () => setIsMobile(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return isMobile;
+}
 const monthName = (month: number) =>
   new Intl.DateTimeFormat("ar-IQ", {
     month: "long",
@@ -64,27 +82,33 @@ function MonthGrid({
   end,
   today,
   onPick,
+  mobile = false,
 }: {
   monthKey: string;
   start: string | null;
   end: string | null;
   today: string;
   onPick: (day: string) => void;
+  mobile?: boolean;
 }) {
   const cells = monthCells(key);
   return (
     <div className={"month-grid min-w-0"}>
       <p
-        className={
-          "text-center text-[12px] font-semibold text-[#2c4b4b] mb-[10px]"
-        }
+        className={cn(
+          "text-center font-semibold text-[#2c4b4b] mb-[10px]",
+          mobile ? "text-[14px]" : "text-[12px]",
+        )}
       >
         {monthTitle(key)}
       </p>
       <div
-        className={
-          "grid grid-cols-7 gap-y-[2px] text-center [&_span]:text-[9px] [&_span]:text-[#9aaaaa] [&_span]:[padding:4px_0]"
-        }
+        className={cn(
+          "grid grid-cols-7 text-center [&_span]:text-[#9aaaaa] [&_span]:[padding:4px_0]",
+          mobile
+            ? "gap-y-[6px] [&_span]:text-[11px]"
+            : "gap-y-[2px] [&_span]:text-[9px]",
+        )}
       >
         {WEEKDAY_LABELS.map((label) => (
           <span key={label}>{label}</span>
@@ -106,7 +130,8 @@ function MonthGrid({
               aria-disabled={future}
               onClick={() => onPick(day)}
               className={cn(
-                "day-cell h-[30px] text-[11px] rounded-[7px] [transition:background_.1s] disabled:opacity-30 disabled:cursor-not-allowed",
+                "day-cell rounded-[7px] [transition:background_.1s] disabled:opacity-30 disabled:cursor-not-allowed",
+                mobile ? "h-[44px] text-[14px]" : "h-[30px] text-[11px]",
                 inRange && !isStart && !isEnd && "bg-[#e5f2f0] text-[#1d4a48]",
                 (isStart || isEnd) && "bg-primary text-white font-semibold",
                 !inRange && !future && "[&:hover]:bg-[#f0f5f4]",
@@ -144,7 +169,21 @@ export function DateRangePicker({
   const [selecting, setSelecting] = useState<"start" | "end">("start");
   const [error, setError] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const isMobile = useIsMobile();
+  const dismissRefs = useMemo(() => [containerRef, panelRef], []);
   const today = baghdadToday();
+  // Locks background scroll while the mobile bottom sheet is open - without
+  // this, iOS Safari fights between scrolling the page behind the sheet and
+  // scrolling the sheet's own content.
+  useEffect(() => {
+    if (!isMobile || !open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isMobile, open]);
   const resetDraft = () => {
     setPreset(value.preset);
     setStart(value.start);
@@ -160,7 +199,7 @@ export function DateRangePicker({
       );
     }
   };
-  useDismiss(containerRef, open, () => setOpen(false));
+  useDismiss(dismissRefs, open, () => setOpen(false));
   function choosePreset(next: RangePreset) {
     const bounds = resolvePreset(next, { start, end });
     setPreset(next);
@@ -234,17 +273,18 @@ export function DateRangePicker({
         <Calendar size={16} className={"text-[#6b9b91]"} />
         {label}
       </button>
-      {open && (
+      {open && !isMobile && (
         <div
+          ref={panelRef}
           role="dialog"
           aria-label="اختيار نطاق التاريخ"
           className={
-            "date-range-panel absolute z-[60] top-[calc(100%+8px)] end-0 bg-white rounded-[12px] [border:1px_solid_#e5ebeb] [box-shadow:0_20px_60px_#12353022] flex max-[768px]:flex-col w-[min(680px,_92vw)] max-[768px]:w-[94vw] overflow-hidden"
+            "date-range-panel absolute z-[60] top-[calc(100%+8px)] end-0 bg-white rounded-[12px] [border:1px_solid_#e5ebeb] [box-shadow:0_20px_60px_#12353022] flex w-[min(680px,_92vw)] overflow-hidden"
           }
         >
           <div
             className={
-              "presets shrink-0 w-[150px] [border-inline-end:1px_solid_#eef2f2] [padding:14px_10px] flex flex-col gap-[2px] max-[768px]:w-full max-[768px]:flex-row max-[768px]:overflow-auto max-[768px]:[border-inline-end:0] max-[768px]:[border-bottom:1px_solid_#eef2f2]"
+              "presets shrink-0 w-[150px] [border-inline-end:1px_solid_#eef2f2] [padding:14px_10px] flex flex-col gap-[2px]"
             }
           >
             {RANGE_PRESETS.map((p) => (
@@ -324,9 +364,7 @@ export function DateRangePicker({
                 <ChevronLeft size={16} />
               </button>
             </div>
-            <div
-              className={"grid grid-cols-2 gap-[20px] max-[768px]:grid-cols-1"}
-            >
+            <div className={"grid grid-cols-2 gap-[20px]"}>
               <MonthGrid
                 monthKey={anchorMonth}
                 start={start}
@@ -334,15 +372,13 @@ export function DateRangePicker({
                 today={today}
                 onPick={pickDay}
               />
-              <div className={"max-[768px]:hidden"}>
-                <MonthGrid
-                  monthKey={shiftMonthKey(anchorMonth, 1)}
-                  start={start}
-                  end={end}
-                  today={today}
-                  onPick={pickDay}
-                />
-              </div>
+              <MonthGrid
+                monthKey={shiftMonthKey(anchorMonth, 1)}
+                start={start}
+                end={end}
+                today={today}
+                onPick={pickDay}
+              />
             </div>
             <div
               className={
@@ -403,6 +439,219 @@ export function DateRangePicker({
           </div>
         </div>
       )}
+      {open &&
+        isMobile &&
+        createPortal(
+          <div
+            className={
+              "date-range-backdrop fixed inset-0 z-[100] bg-black/40 flex items-end justify-center"
+            }
+            onMouseDown={() => setOpen(false)}
+          >
+            <div
+              ref={panelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="اختيار نطاق التاريخ"
+              onMouseDown={(e) => e.stopPropagation()}
+              className={
+                "date-range-sheet relative w-full max-h-[88dvh] bg-white rounded-t-[18px] flex flex-col overflow-hidden [box-shadow:0_-10px_40px_#12353033]"
+              }
+            >
+              <div
+                className={
+                  "relative shrink-0 flex items-center justify-between [padding:16px_16px_8px]"
+                }
+              >
+                <span
+                  aria-hidden="true"
+                  className={
+                    "absolute start-1/2 top-[7px] w-[36px] h-[4px] rounded-full bg-[#dfe7e7] -translate-x-1/2"
+                  }
+                />
+                <p className={"text-[13px] font-semibold text-[#2c4b4b]"}>
+                  اختيار نطاق التاريخ
+                </p>
+                <button
+                  type="button"
+                  aria-label="إغلاق"
+                  onClick={() => setOpen(false)}
+                  className={
+                    "[padding:8px] rounded-full [&:hover]:bg-[#f3f8f7]"
+                  }
+                >
+                  <X size={18} className={"text-[#607c7e]"} />
+                </button>
+              </div>
+              <div
+                className={
+                  "flex-1 min-h-0 overflow-y-auto overscroll-contain [-webkit-overflow-scrolling:touch] [padding:0_16px]"
+                }
+              >
+                <div
+                  className={
+                    "flex flex-wrap gap-[8px] [padding-block:10px]"
+                  }
+                >
+                  {RANGE_PRESETS.map((p) => (
+                    <button
+                      key={p.value}
+                      type="button"
+                      onClick={() => choosePreset(p.value)}
+                      className={cn(
+                        "text-[12px] font-medium rounded-full [border:1px_solid_#dfe7e7] [padding:9px_14px] min-h-[38px] text-[#546e6e]",
+                        preset === p.value &&
+                          "bg-primary text-white border-transparent font-semibold",
+                      )}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  className={
+                    "flex items-center justify-between mt-[4px] mb-[12px]"
+                  }
+                >
+                  <button
+                    type="button"
+                    aria-label="الشهر السابق"
+                    onClick={() => setAnchorMonth((m) => shiftMonthKey(m, -1))}
+                    className={
+                      "[padding:13px] rounded-full [&:hover]:bg-[#f3f8f7] [&:active]:bg-[#e5f2f0]"
+                    }
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                  <div className={"flex items-center gap-[8px]"}>
+                    <select
+                      aria-label="الشهر"
+                      value={parseMonthKey(anchorMonth).month}
+                      onChange={(e) =>
+                        setAnchorMonth(
+                          monthKey(
+                            parseMonthKey(anchorMonth).year,
+                            Number(e.target.value),
+                          ),
+                        )
+                      }
+                      className={"text-[13px] [padding:4px]"}
+                    >
+                      {Array.from({ length: 12 }, (_, m) => (
+                        <option key={m} value={m}>
+                          {monthName(m)}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="السنة"
+                      value={parseMonthKey(anchorMonth).year}
+                      onChange={(e) =>
+                        setAnchorMonth(
+                          monthKey(
+                            Number(e.target.value),
+                            parseMonthKey(anchorMonth).month,
+                          ),
+                        )
+                      }
+                      className={"text-[13px] [padding:4px]"}
+                    >
+                      {Array.from(
+                        { length: 8 },
+                        (_, i) => Number(today.slice(0, 4)) - i,
+                      ).map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="الشهر التالي"
+                    onClick={() => setAnchorMonth((m) => shiftMonthKey(m, 1))}
+                    className={
+                      "[padding:13px] rounded-full [&:hover]:bg-[#f3f8f7] [&:active]:bg-[#e5f2f0]"
+                    }
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                </div>
+                <MonthGrid
+                  monthKey={anchorMonth}
+                  start={start}
+                  end={end}
+                  today={today}
+                  onPick={pickDay}
+                  mobile
+                />
+                <div
+                  className={
+                    "fields flex flex-col gap-[10px] mt-[18px] [&_input]:text-[13px] [&_input]:w-full [&_input]:[padding:9px_10px] [&_input]:rounded-[8px] [&_input]:[border:1px_solid_#dfe7e7] [&_label]:flex [&_label]:flex-col [&_label]:gap-[6px] [&_label]:text-[11px] [&_label]:text-[#7a908d]"
+                  }
+                >
+                  <label>
+                    من تاريخ
+                    <input
+                      type="date"
+                      value={start ?? ""}
+                      max={today}
+                      onChange={(e) => editField("start", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    إلى تاريخ
+                    <input
+                      type="date"
+                      value={end ?? ""}
+                      max={today}
+                      onChange={(e) => editField("end", e.target.value)}
+                    />
+                  </label>
+                </div>
+                {error && (
+                  <p
+                    className={"text-[11px] text-[#a24b43] mt-[8px]"}
+                    role="alert"
+                  >
+                    {error}
+                  </p>
+                )}
+                <p className={"text-[10px] text-[#9aaaaa] mt-[10px] mb-[4px]"}>
+                  {BAGHDAD_TIMEZONE_NOTE}
+                </p>
+              </div>
+              <div
+                className={
+                  "shrink-0 flex items-center justify-end gap-[10px] [border-top:1px_solid_#eef2f2] [padding:12px_16px]"
+                }
+                style={{
+                  paddingBottom: "calc(12px + env(safe-area-inset-bottom))",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className={
+                    "flex-1 text-[13px] font-semibold text-[#607c7e] bg-white [border:1px_solid_#dfe7e7] rounded-[9px] min-h-[44px] [&:hover]:bg-[#f7faf9]"
+                  }
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  onClick={apply}
+                  className={
+                    "flex-1 text-[13px] font-semibold text-white bg-primary rounded-[9px] min-h-[44px] [&:hover]:bg-[#005f63]"
+                  }
+                >
+                  تطبيق
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
