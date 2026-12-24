@@ -90,6 +90,8 @@ const sampleOverview = () => ({
     returnedValue: 20000,
     newOrders: 3,
     returnRate: 5,
+    realizedGrossProfit: 150000,
+    realizedGrossProfitMargin: 30,
   },
   today: {
     orders: 2,
@@ -118,6 +120,8 @@ test("redactOverviewFinancials strips money fields but keeps operational counts 
   assert.equal("totalOrderValue" in result.statistics, false);
   assert.equal("deliveredItemValue" in result.statistics, false);
   assert.equal("returnedValue" in result.statistics, false);
+  assert.equal("realizedGrossProfit" in result.statistics, false);
+  assert.equal("realizedGrossProfitMargin" in result.statistics, false);
   assert.equal(result.statistics.totalOrders, 10);
   assert.equal(result.statistics.newOrders, 3);
   assert.equal("deliveredItemValue" in result.today, false);
@@ -295,7 +299,7 @@ const sampleEmployees = () => [
 
 test("buildEmployeePerformanceRows includes every employee on the roster, zero-sales ones included", () => {
   const result = dashboardHelper.buildEmployeePerformanceRows(sampleEmployees(), [
-    { _id: "e1", unitsSold: 10, deliveredOrders: 3 },
+    { _id: "e1", unitsSold: 10, returnedUnits: 2, deliveredOrders: 3 },
   ]);
   assert.equal(result.employees.length, 3);
   const e2 = result.employees.find((e) => e._id === "e2");
@@ -306,8 +310,10 @@ test("buildEmployeePerformanceRows includes every employee on the roster, zero-s
     avatar: null,
     unitsSold: 0,
     deliveredOrders: 0,
+    returnedUnits: 0,
     percentage: 0,
   });
+  assert.equal(result.employees.find((e) => e._id === "e1").returnedUnits, 2);
 });
 
 test("buildEmployeePerformanceRows reads avatar.url and falls back to null when missing", () => {

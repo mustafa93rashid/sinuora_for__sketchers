@@ -1,4 +1,4 @@
-import { Crown, PackageCheck, Users } from "lucide-react";
+import { Trophy, PackageCheck, Undo2, Users } from "lucide-react";
 import { roleLabel } from "../lib/utils";
 import type { EmployeePerformanceEntry } from "../lib/types";
 
@@ -24,14 +24,16 @@ function EmployeeAvatar({
       <img
         src={avatar}
         alt=""
-        className={"w-[72px] h-[72px] rounded-full object-cover shrink-0 [border:1px_solid_var(--border)]"}
+        className={
+          "w-[82px] h-[82px] rounded-full object-cover shrink-0 [border:2px_solid_white] [box-shadow:0_0_0_1px_var(--border)]"
+        }
       />
     );
   }
   return (
     <span
       className={
-        "avatar inline-flex items-center justify-center w-[72px] h-[72px] rounded-full bg-[#e8f1ef] text-primary font-[650] text-[26px] shrink-0"
+        "avatar inline-flex items-center justify-center w-[82px] h-[82px] rounded-full bg-[#e8f1ef] text-primary font-[650] text-[28px] shrink-0 [border:2px_solid_white] [box-shadow:0_0_0_1px_var(--border)]"
       }
     >
       {initials(fullName)}
@@ -48,37 +50,54 @@ function EmployeeCard({
   isTop: boolean;
   maxUnitsSold: number;
 }) {
-  const barWidth = maxUnitsSold > 0 ? (employee.unitsSold / maxUnitsSold) * 100 : 0;
+  const barWidth =
+    maxUnitsSold > 0 ? (employee.unitsSold / maxUnitsSold) * 100 : 0;
   return (
     <div
-      className={
-        "employee-card relative flex flex-col items-center text-center [border:1px_solid_var(--border)] rounded-[11px] [padding:20px_16px] bg-white"
+      className={cnCard(isTop)}
+      style={
+        isTop
+          ? {
+              borderColor: "#d8a63e",
+              boxShadow: "0 0 0 1px #d8a63e, 0 10px 24px #d8a63e1f",
+            }
+          : undefined
       }
-      style={isTop ? { borderColor: "#007478", boxShadow: "0 0 0 1px #007478" } : undefined}
     >
       {isTop && (
         <span
           className={
-            "absolute top-[-11px] inline-flex items-center gap-[4px] bg-primary text-white text-[9.5px] font-semibold rounded-full [padding:4px_10px] shadow-[0_3px_8px_rgba(0,116,120,.35)]"
+            "absolute top-[-11px] inline-flex items-center gap-[4px] bg-[#d8a63e] text-white text-[9.5px] font-semibold rounded-full [padding:4px_10px] shadow-[0_3px_8px_rgba(216,166,62,.4)]"
           }
         >
-          <Crown size={11} /> الأكثر مبيعاً
+          <Trophy size={11} /> الأكثر مبيعاً
         </span>
       )}
       <EmployeeAvatar fullName={employee.fullName} avatar={employee.avatar} />
-      <strong className={"block text-[12.5px] mt-[11px] truncate max-w-full"} title={employee.fullName}>
+      <strong
+        className={"block text-[12.5px] font-semibold mt-[12px] truncate max-w-full"}
+        title={employee.fullName}
+      >
         {employee.fullName}
       </strong>
-      <span className={"text-[10px] text-[#8ca09a] mt-[2px]"}>
+      <span
+        className={
+          "inline-block text-[9px] font-semibold text-[#466a66] bg-[#edf6f4] rounded-full [padding:3px_10px] mt-[6px]"
+        }
+      >
         {roleLabel(employee.role)}
       </span>
-      <strong className={"block text-[26px] font-semibold text-[#234d4d] leading-[1.2] mt-[12px]"}>
+      <strong
+        className={
+          "block text-[27px] font-bold text-[#234d4d] leading-[1.2] mt-[14px] tracking-[-.6px]"
+        }
+      >
         {employee.unitsSold}
       </strong>
-      <span className={"text-[9.5px] text-[#748789]"}>القطع المباعة</span>
+      <span className={"text-[9.5px] text-[#748789]"}>قطعة مباعة (صافي)</span>
       <div
         className={
-          "w-full h-[6px] bg-[#f0f3f3] rounded-[3px] overflow-hidden mt-[11px]"
+          "w-full h-[6px] bg-[#f0f3f3] rounded-[3px] overflow-hidden mt-[13px]"
         }
         role="progressbar"
         aria-valuenow={employee.percentage}
@@ -93,16 +112,57 @@ function EmployeeCard({
       </div>
       <div
         className={
-          "w-full flex items-center justify-between gap-[8px] mt-[10px] text-[9.5px] text-[#748789]"
+          "w-full flex items-center justify-between gap-[8px] mt-[8px] text-[9.5px] text-[#96a2a2]"
         }
       >
-        <span className={"inline-flex items-center gap-[4px]"}>
-          <PackageCheck size={11} /> {employee.deliveredOrders} طلب مسلّم
-        </span>
-        <span>{employee.percentage}%</span>
+        <span>مساهمة في المبيعات</span>
+        <strong className={"text-[#234d4d] font-semibold"}>
+          {employee.percentage}%
+        </strong>
+      </div>
+      <div
+        className={
+          "w-full grid grid-cols-2 gap-[8px] mt-[12px] [padding-top:12px] [border-top:1px_solid_#f0f3f3]"
+        }
+      >
+        <div
+          className={
+            "flex flex-col items-center gap-[2px] text-[#546e6e]"
+          }
+        >
+          <span className={"inline-flex items-center gap-[4px] text-[9.5px] text-[#8ca09a]"}>
+            <PackageCheck size={11} /> طلبات مسلّمة
+          </span>
+          <strong className={"text-[13px] font-semibold"}>
+            {employee.deliveredOrders}
+          </strong>
+        </div>
+        <div
+          className={
+            "flex flex-col items-center gap-[2px] text-[#a24b43]"
+          }
+        >
+          <span className={"inline-flex items-center gap-[4px] text-[9.5px] text-[#c08782]"}>
+            <Undo2 size={11} /> قطع مرتجعة
+          </span>
+          <strong className={"text-[13px] font-semibold"}>
+            {employee.returnedUnits}
+          </strong>
+        </div>
       </div>
     </div>
   );
+}
+
+function cnCard(isTop: boolean) {
+  return [
+    "employee-card relative flex flex-col items-center text-center",
+    "[border:1px_solid_var(--border)] rounded-[13px] [padding:22px_18px_18px] bg-white",
+    "[box-shadow:0_2px_10px_#12353006]",
+    isTop ? "mt-[11px]" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function EmployeePerformanceGrid({
@@ -127,7 +187,7 @@ export function EmployeePerformanceGrid({
   return (
     <div
       className={
-        "employee-grid grid grid-cols-[repeat(auto-fill,_minmax(170px,_1fr))] gap-[16px] mt-[6px]"
+        "employee-grid grid grid-cols-1 min-[768px]:grid-cols-2 min-[1200px]:grid-cols-4 gap-[16px] mt-[6px]"
       }
     >
       {employees.map((employee) => (

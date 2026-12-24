@@ -513,6 +513,12 @@ export interface DashboardStatistics {
   deliveredItemValue?: number;
   totalOrderValue?: number;
   returnedValue?: number;
+  // Realized profit on delivered items (net of returns), never the
+  // separate *expected* profit on incoming/not-yet-sold stock
+  // (InventorySummary.expectedIncomingGrossProfit below). Same
+  // financial-visibility rule as the fields above.
+  realizedGrossProfit?: number;
+  realizedGrossProfitMargin?: number;
 }
 export interface DashboardOverview {
   statistics: DashboardStatistics;
@@ -538,7 +544,19 @@ export interface DailySales {
   returnedValue?: number;
 }
 export interface TopSalesRow {
-  _id: { product: string; name: string; modelCode: string } | string | number;
+  _id:
+    | {
+        product: string;
+        name: string;
+        modelCode: string;
+        // Top Models only - the product's own current images/primaryImageId,
+        // in the exact shape primaryImage() (lib/utils.ts) already expects.
+        // Absent entirely for a product deleted since the sale.
+        images?: { _id?: string; url: string }[];
+        primaryImageId?: string | null;
+      }
+    | string
+    | number;
   soldQuantity: number;
   returnedQuantity: number;
   revenue?: number;
@@ -616,6 +634,7 @@ export interface EmployeePerformanceEntry {
   avatar: string | null;
   unitsSold: number;
   deliveredOrders: number;
+  returnedUnits: number;
   percentage: number;
 }
 export interface EmployeePerformance {

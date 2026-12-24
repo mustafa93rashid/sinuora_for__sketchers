@@ -1351,6 +1351,30 @@ test("Orders on an isolated MongoDB replica set", { skip: !process.env.MONGOD_BI
     assert.ok(followUpCharts.topModels.every((row) => row.revenue === undefined));
   });
 
+  await t.test("Realized gross profit is delivered revenue minus each item's historical unit cost, hidden from follow-up", async () => {
+    const dashboardHelper = require("../src/helpers/dashboard.helper");
+    const costedProduct = await Product.create({ name: "Profit shoe", modelCode: `PROFIT${++sequence}`, costPrice: 70, defaultSalePrice: 100, createdBy: admin._id });
+    const v = await Variant.create({ product: costedProduct._id, color: `profit-${sequence}`, size: 39, sku: `PROFIT-SKU-${sequence}`, stockQuantity: 5 });
+    const data = { customer: { name: "Test", phone: "07701234567", instagramUsername: "test", governorate: "بغداد", city: "الكرخ", nearestLandmark: "Test landmark" }, items: [{ variant: String(v._id), quantity: 2, unitPrice: 100 }], regionId: "3146" };
+
+    const before = await dashboardHelper.getOverview(manager, {});
+    const created = await create(data, "profit-order-" + (++sequence), seller);
+    const id = String(created.order._id);
+    await helper.startPreparing({ user: manager, id });
+    await helper.markPrepared({ user: manager, id });
+    await helper.dispatchOrder({ user: manager, id });
+    await helper.deliverOrder({ user: followUp, id });
+    const after = await dashboardHelper.getOverview(manager, {});
+
+    // 2 units delivered at 100 each = 200 revenue; cost 70 each = 140; profit 60.
+    assert.equal(after.statistics.deliveredItemValue - before.statistics.deliveredItemValue, 200);
+    assert.equal(after.statistics.realizedGrossProfit - before.statistics.realizedGrossProfit, 60);
+
+    const followUpAfter = await dashboardHelper.getOverview(followUp, {});
+    assert.equal(followUpAfter.statistics.realizedGrossProfit, undefined);
+    assert.equal(followUpAfter.statistics.realizedGrossProfitMargin, undefined);
+  });
+
   await t.test("Employee Sales Performance still attributes delivered units to the order's original creator, even when teammates prepared/shipped/delivered it", async () => {
     const dashboardHelper = require("../src/helpers/dashboard.helper");
     const before = await dashboardHelper.getEmployeePerformance(admin, {});
@@ -1376,6 +1400,51 @@ test("Orders on an isolated MongoDB replica set", { skip: !process.env.MONGOD_BI
     const after = await dashboardHelper.getEmployeePerformance(admin, {});
     assert.equal(unitsFor(after, seller._id) - sellerBefore, 2);
     assert.equal(unitsFor(after, other._id) - otherBefore, 0);
+
+    // Returning 1 of the 2 delivered units: unitsSold (already net of
+    // returns) drops by 1, and the new returnedUnits figure attributes the
+    // return to the same original creator, not whoever filed it.
+    const returnedUnitsFor = (rows, userId) =>
+      rows.employees.find((e) => e._id === String(userId))?.returnedUnits ?? 0;
+    const sellerReturnedBefore = returnedUnitsFor(after, seller._id);
+    await helper.returnOrderItems({
+      user: other,
+      id,
+      key: `collab-attribution-return-${sequence}`,
+      body: { items: [{ orderItem: String(created.order.items[0]._id), quantity: 1 }], reason: "REFUSED" },
+    });
+    const afterReturn = await dashboardHelper.getEmployeePerformance(admin, {});
+    assert.equal(unitsFor(afterReturn, seller._id) - sellerBefore, 1);
+    assert.equal(returnedUnitsFor(afterReturn, seller._id) - sellerReturnedBefore, 1);
+  });
+
+  await t.test("Top Models includes the product's own current image, not a generic placeholder", async () => {
+    const dashboardHelper = require("../src/helpers/dashboard.helper");
+    const imagedProduct = await Product.create({
+      name: "Imaged shoe", modelCode: `IMG${++sequence}`, images: [{ url: "https://cdn.example/imaged-shoe.jpg" }], createdBy: admin._id,
+    });
+    const v = await Variant.create({ product: imagedProduct._id, color: `imaged-${sequence}`, size: 40, sku: `IMG-SKU-${sequence}`, stockQuantity: 5 });
+    const data = body(v);
+    const created = await create(data, `imaged-model-${sequence}`, seller);
+    const id = String(created.order._id);
+    await helper.startPreparing({ user: manager, id });
+    await helper.markPrepared({ user: manager, id });
+    await helper.dispatchOrder({ user: manager, id });
+    await helper.deliverOrder({ user: followUp, id });
+
+    // Scoped to just this one order (not the full getSalesCharts top-10
+    // cutoff) so this assertion can't be pushed out by every other order
+    // the rest of this suite has already created in the same database.
+    const rows = await dashboardHelper.getTopSalesAggregation(
+      { _id: new mongoose.Types.ObjectId(id) },
+      { product: "$items.product", name: "$items.productSnapshot.name", modelCode: "$items.productSnapshot.modelCode" },
+      10,
+      { includeProductImage: true },
+    );
+    const row = rows.find((r) => String(r._id.product) === String(imagedProduct._id));
+    assert.ok(row, "expected the imaged product to appear in topModels");
+    assert.deepEqual(row._id.images, [{ _id: imagedProduct.images[0]._id, url: "https://cdn.example/imaged-shoe.jpg", publicId: null }]);
+    assert.equal(String(row._id.primaryImageId), String(imagedProduct.images[0]._id));
   });
 
   await t.test("Dashboard overview rejects a date range wider than 366 days, matching the sales-charts cap", async () => {

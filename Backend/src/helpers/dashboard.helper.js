@@ -90,6 +90,8 @@ class DashboardHelper {
       deliveredItemValue,
       totalOrderValue,
       returnedValue,
+      realizedGrossProfit,
+      realizedGrossProfitMargin,
       ...operationalStatistics
     } = overview.statistics;
 
@@ -143,6 +145,34 @@ class DashboardHelper {
 
     const [result] = await Order.aggregate([
       { $match: match },
+      // Per-order historical cost of the items actually delivered - the
+      // same deliveredQuantity used for deliveredAmount, multiplied by
+      // each item's own unitCost snapshot (never the product's current
+      // cost - see order.helper.js's "Historical Cost Snapshot"). A
+      // pre-cost-tracking legacy item can have unitCost === null; $ifNull
+      // treats that as 0 rather than throwing, so profit is understated
+      // (not crashed) for those few historical orders instead of blocked.
+      {
+        $addFields: {
+          deliveredCost: {
+            $reduce: {
+              input: "$items",
+              initialValue: 0,
+              in: {
+                $add: [
+                  "$$value",
+                  {
+                    $multiply: [
+                      "$$this.deliveredQuantity",
+                      { $ifNull: ["$$this.unitCost", 0] },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
       {
         $group: {
           _id: null,
@@ -153,6 +183,7 @@ class DashboardHelper {
           // Named deliveredItemValue, not "revenue", so a dashboard reader
           // doesn't mistake it for actual cash collected (audit finding M-6).
           deliveredItemValue: { $sum: "$deliveredAmount" },
+          deliveredCost: { $sum: "$deliveredCost" },
           returnedValue: { $sum: "$returnedAmount" },
           newOrders: {
             $sum: { $cond: [{ $eq: ["$status", "New"] }, 1, 0] },
@@ -190,6 +221,7 @@ class DashboardHelper {
       totalOrders: 0,
       totalOrderValue: 0,
       deliveredItemValue: 0,
+      deliveredCost: 0,
       returnedValue: 0,
       newOrders: 0,
       preparingOrders: 0,
@@ -204,12 +236,28 @@ class DashboardHelper {
     const returnedCount =
       stats.returnedOrders + stats.partiallyReturnedOrders;
 
+    // Realized gross profit - delivered items actually sold (net of
+    // returns, via deliveredQuantity - see getEmployeePerformance's own
+    // comment on why that field is already return-adjusted), never the
+    // *expected* profit on incoming/not-yet-sold stock
+    // (incomingInventory.helper.js's expectedIncomingGrossProfit is a
+    // completely separate figure - don't conflate the two).
+    const { deliveredCost, ...statsWithoutCost } = stats;
+    const realizedGrossProfit = stats.deliveredItemValue - deliveredCost;
+
     return {
-      ...stats,
+      ...statsWithoutCost,
       returnRate:
         stats.totalOrders > 0
           ? Number(
               ((returnedCount / stats.totalOrders) * 100).toFixed(2)
+            )
+          : 0,
+      realizedGrossProfit,
+      realizedGrossProfitMargin:
+        stats.deliveredItemValue > 0
+          ? Number(
+              ((realizedGrossProfit / stats.deliveredItemValue) * 100).toFixed(2)
             )
           : 0,
     };
@@ -411,6 +459,7 @@ class DashboardHelper {
           avatar: employee.avatar?.url || null,
           unitsSold: row?.unitsSold ?? 0,
           deliveredOrders: row?.deliveredOrders ?? 0,
+          returnedUnits: row?.returnedUnits ?? 0,
         };
       })
       .sort(
@@ -479,12 +528,18 @@ class DashboardHelper {
         {
           $addFields: {
             orderUnitsSold: { $sum: "$items.deliveredQuantity" },
+            // Units actually sent back on this order's items - a separate
+            // figure from unitsSold (which is already net of returns), so
+            // the card can show both "sold" and "returned" instead of only
+            // a single already-netted number.
+            orderUnitsReturned: { $sum: "$items.returnedQuantity" },
           },
         },
         {
           $group: {
             _id: "$createdBy",
             unitsSold: { $sum: "$orderUnitsSold" },
+            returnedUnits: { $sum: "$orderUnitsReturned" },
             deliveredOrders: {
               $sum: { $cond: [{ $eq: ["$status", "Delivered"] }, 1, 0] },
             },
@@ -666,7 +721,8 @@ class DashboardHelper {
             name: "$items.productSnapshot.name",
             modelCode: "$items.productSnapshot.modelCode",
           },
-          10
+          10,
+          { includeProductImage: true }
         ),
 
         // ==================== Top Colors ====================
@@ -746,8 +802,13 @@ class DashboardHelper {
 
   // ==================== Top Sales Aggregation ====================
 
-  getTopSalesAggregation = async (match, groupId, limit = 10) => {
-    return Order.aggregate([
+  getTopSalesAggregation = async (
+    match,
+    groupId,
+    limit = 10,
+    { includeProductImage = false } = {}
+  ) => {
+    const pipeline = [
       { $match: match },
       { $unwind: "$items" },
       {
@@ -782,7 +843,37 @@ class DashboardHelper {
         },
       },
       { $limit: limit },
-    ]);
+    ];
+
+    // Top Models only - joins each row's own product back for its current
+    // images/primaryImageId, in the exact shape primaryImage() (Frontend's
+    // lib/utils.ts) already expects, so the Overview card can show the real
+    // product photo instead of a generic placeholder. A product deleted
+    // since the sale still returns a row (productDoc empty, images/
+    // primaryImageId simply absent) rather than breaking the ranking.
+    if (includeProductImage) {
+      pipeline.push(
+        {
+          $lookup: {
+            from: "products",
+            localField: "_id.product",
+            foreignField: "_id",
+            as: "productDoc",
+          },
+        },
+        {
+          $addFields: {
+            "_id.images": { $arrayElemAt: ["$productDoc.images", 0] },
+            "_id.primaryImageId": {
+              $arrayElemAt: ["$productDoc.primaryImageId", 0],
+            },
+          },
+        },
+        { $project: { productDoc: 0 } }
+      );
+    }
+
+    return Order.aggregate(pipeline);
   };
 
 }

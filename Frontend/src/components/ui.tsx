@@ -471,41 +471,6 @@ export function FieldsForm({
     </form>
   );
 }
-export function BarChart({
-  data,
-  valueLabel,
-  formatValue = String,
-}: {
-  data: { label: string; value: number }[];
-  valueLabel: string;
-  formatValue?: (value: number) => string;
-}) {
-  const max = Math.max(1, ...data.map((d) => d.value));
-  return (
-    <div
-      role="img"
-      aria-label={`${valueLabel} حسب اليوم: ${data
-        .map((d) => `${d.label} ${formatValue(d.value)}`)
-        .join(", ")}`}
-      className={
-        "bar-chart flex items-end gap-[3px] h-[110px] [padding:4px_2px_0]"
-      }
-    >
-      {data.map((d) => (
-        <div
-          key={d.label}
-          title={`${d.label}: ${formatValue(d.value)}`}
-          className={
-            "flex-1 min-w-[3px] bg-primary rounded-t-[4px] [transition:height_.2s]"
-          }
-          style={{
-            height: `${Math.max((d.value / max) * 100, d.value > 0 ? 4 : 1)}%`,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
 export function RankedList({
   rows,
   emptyLabel,

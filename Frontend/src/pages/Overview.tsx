@@ -11,16 +11,18 @@ import {
   Plus,
   Wallet,
   Undo2,
-  Percent,
   Clock,
   AlertTriangle,
   MapPinned,
   Trophy,
   Users,
+  TrendingUp,
+  LineChart,
 } from "lucide-react";
 import { api, query } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { available, admin, date, money } from "../lib/utils";
+import { available, admin, date, money, primaryImage, cn } from "../lib/utils";
+import { colorSwatchHex } from "../lib/colorSwatch";
 import {
   readStoredDateRange,
   resolvePreset,
@@ -35,6 +37,7 @@ import type {
   DashboardStatistics,
   InventorySummary,
   SalesCharts,
+  TopSalesRow,
   GovernorateDistribution,
   EmployeePerformance,
 } from "../lib/types";
@@ -44,21 +47,72 @@ import {
   Loading,
   ErrorBox,
   Empty,
-  BarChart,
   RankedList,
   PANEL_CLASS,
   PANEL_HEADING_CLASS,
 } from "../components/ui";
-import { cn } from "../lib/utils";
 import { DateRangePicker, type DateRangeValue } from "../components/DateRangePicker";
 import { IraqOrdersMap } from "../components/IraqOrdersMap";
 import { EmployeePerformanceGrid } from "../components/EmployeePerformance";
+import { SalesTrendChart } from "../components/SalesTrendChart";
+import { SalesRankList, type SalesRankRow } from "../components/SalesRankList";
 const statusField: Record<string, keyof DashboardStatistics> = {
   New: "newOrders",
   Preparing: "preparingOrders",
   Prepared: "preparedOrders",
   "Out For Delivery": "outForDeliveryOrders",
 };
+// ==================== Best Selling Cards' Leading Visuals ====================
+// Only the leading visual differs between the three "Best Selling" cards -
+// rank, label, value, percentage, and the progress bar are shared via
+// SalesRankList/SalesRankRow.
+function ModelLeading({ row }: { row: TopSalesRow }) {
+  if (typeof row._id !== "object") return null;
+  const img = primaryImage({
+    images: row._id.images ?? [],
+    primaryImageId: row._id.primaryImageId,
+  });
+  return img ? (
+    <img
+      src={img.url}
+      alt=""
+      className={
+        "w-[40px] h-[40px] rounded-[8px] object-cover shrink-0 [border:1px_solid_var(--border)]"
+      }
+    />
+  ) : (
+    <span
+      className={
+        "w-[40px] h-[40px] rounded-[8px] shrink-0 flex items-center justify-center bg-[#f1f5ef] text-[#9aaa98] text-[16px] italic [font-family:Georgia,_serif] [border:1px_solid_var(--border)]"
+      }
+    >
+      {row._id.name.slice(0, 1)}
+    </span>
+  );
+}
+function ColorLeading({ name }: { name: string }) {
+  const hex = colorSwatchHex(name);
+  return (
+    <span
+      aria-hidden="true"
+      className={
+        "w-[26px] h-[26px] rounded-full shrink-0 [border:2px_solid_white] [box-shadow:0_0_0_1px_var(--border)]"
+      }
+      style={{ background: hex ?? "#e4e9e9" }}
+    />
+  );
+}
+function SizeLeading({ size }: { size: string }) {
+  return (
+    <span
+      className={
+        "min-w-[34px] h-[26px] [padding:0_6px] rounded-[7px] shrink-0 flex items-center justify-center bg-[#edf6f4] text-primary text-[11px] font-bold [border:1px_solid_#d7ece8]"
+      }
+    >
+      {size}
+    </span>
+  );
+}
 export default function Overview() {
   const { user } = useAuth();
   const follow = user?.role === "follow-up";
@@ -93,30 +147,31 @@ export default function Overview() {
     setOverviewSelection(next);
     if (user) writeStoredDateRange("overview", user._id, next);
   }
-  const cards = [
+  // The merged "حالة الطلبات" card's subsections - same three statuses
+  // (two for follow-up, who never sees "Preparing") previously rendered as
+  // three separate clickable cards. Each keeps its own icon, count, and a
+  // subtle status-tinted accent instead of one shared color.
+  const statusCards = [
     {
       label: follow ? "جاهز للمتابعة" : "طلبات جديدة",
       status: follow ? "Prepared" : "New",
       icon: ShoppingBag,
       note: follow ? "مجهّز وجاهز" : "في انتظار التجهيز",
+      accent: "bg-[#eef4fb] text-[#2f6fb0]",
     },
     {
       label: "قيد التجهيز",
       status: "Preparing",
       icon: PackageCheck,
       note: "يتم تعبئته بعناية",
+      accent: "bg-[#fbf4e8] text-[#af803c]",
     },
     {
       label: "مشحون",
       status: "Out For Delivery",
       icon: Truck,
       note: "في الطريق إلى العملاء",
-    },
-    {
-      label: "أصناف منخفضة المخزون",
-      status: "stock",
-      icon: Boxes,
-      note: "5 أو أقل من المتاح",
+      accent: "bg-[#e5f2f0] text-primary",
     },
   ].filter((c) => !follow || c.status !== "Preparing");
   // Reuses /dashboard/overview (built on the backend, previously had no
@@ -190,6 +245,43 @@ export default function Overview() {
   });
   const summary = inventorySummary.data?.data.summary;
   const statistics = stats.data?.data.statistics;
+  // Percentage of total sales - against the whole period's sold quantity
+  // (not just the sum of the top-10 rows shown), same convention as the
+  // Employee Performance cards' own percentage-of-roster-total.
+  const salesTotalSold = charts.data?.data.summary.soldQuantity ?? 0;
+  const salesPercentage = (value: number) =>
+    salesTotalSold > 0 ? (value / salesTotalSold) * 100 : 0;
+  const modelRows: SalesRankRow[] = (charts.data?.data.topModels ?? []).map(
+    (row) => {
+      const info = typeof row._id === "object" ? row._id : null;
+      return {
+        key: info ? info.product : String(row._id),
+        leading: <ModelLeading row={row} />,
+        label: info ? info.name : String(row._id),
+        sub: info?.modelCode,
+        value: row.soldQuantity,
+        percentage: salesPercentage(row.soldQuantity),
+      };
+    },
+  );
+  const colorRows: SalesRankRow[] = (charts.data?.data.topColors ?? []).map(
+    (row) => ({
+      key: String(row._id),
+      leading: <ColorLeading name={String(row._id)} />,
+      label: String(row._id),
+      value: row.soldQuantity,
+      percentage: salesPercentage(row.soldQuantity),
+    }),
+  );
+  const sizeRows: SalesRankRow[] = (charts.data?.data.topSizes ?? []).map(
+    (row) => ({
+      key: String(row._id),
+      leading: <SizeLeading size={String(row._id)} />,
+      label: `مقاس ${row._id}`,
+      value: row.soldQuantity,
+      percentage: salesPercentage(row.soldQuantity),
+    }),
+  );
   return (
     <>
       <PageTitle
@@ -248,98 +340,382 @@ export default function Overview() {
       ) : (
         <div
           className={
-            "stat-grid grid grid-cols-[repeat(4,_minmax(0,_1fr))] gap-[17px] mb-[28px] min-[768px]:max-[1200px]:[grid-template-columns:1fr_1fr] max-[768px]:[grid-template-columns:1fr_1fr] max-[768px]:gap-[11px] max-[768px]:mb-[20px]"
+            "kpi-grid grid grid-cols-4 gap-[17px] mb-[28px] max-[1200px]:grid-cols-2 max-[768px]:grid-cols-2 max-[768px]:gap-[11px] max-[768px]:mb-[20px]"
           }
         >
-          {cards.map((c) => {
-            const pending =
-              c.status === "stock" ? lowStock.isPending : stats.isPending;
-            const value =
-              c.status === "stock"
-                ? (lowStock.data?.pagination?.total ?? 0)
-                : (statistics?.[statusField[c.status]] ?? 0);
-            return (
-              <Link
+          {/* ==================== حالة الطلبات (merged status card) ==================== */}
+          <div
+            className={cn(
+              "status-card [border:1px_solid_var(--border)] bg-white rounded-[10px] overflow-hidden",
+              statistics?.realizedGrossProfit === undefined
+                ? "col-span-4 max-[1200px]:col-span-2"
+                : "col-span-2",
+            )}
+          >
+            <p
+              className={
+                "text-[11px] font-semibold text-[#466a66] [padding:14px_17px_10px] max-[768px]:text-[10px] max-[768px]:[padding:12px_13px_7px]"
+              }
+            >
+              حالة الطلبات
+            </p>
+            <div
+              className={
+                "flex max-[640px]:flex-col [&>a]:flex-1 [&>a]:min-w-0 [&>a+a]:[border-inline-start:1px_solid_#f0f3f3] max-[640px]:[&>a+a]:[border-inline-start:0] max-[640px]:[&>a+a]:[border-top:1px_solid_#f0f3f3]"
+              }
+            >
+              {statusCards.map((c) => (
+                <Link
+                  key={c.label}
+                  to={`/orders${query({ status: c.status })}`}
+                  className={
+                    "flex items-center gap-[12px] [padding:14px_17px_17px] [transition:background_.15s] [&:hover]:bg-[#fafcfc] max-[768px]:[padding:11px_13px_14px] max-[768px]:gap-[9px]"
+                  }
+                >
+                  <span
+                    className={cn(
+                      "flex items-center justify-center shrink-0 w-[36px] h-[36px] rounded-[9px]",
+                      c.accent,
+                    )}
+                  >
+                    <c.icon size={17} />
+                  </span>
+                  <div className={"min-w-0"}>
+                    <strong
+                      className={
+                        "block text-[22px] font-semibold leading-[1.2] tracking-[-.5px] max-[768px]:text-[18px]"
+                      }
+                    >
+                      {stats.isPending
+                        ? "—"
+                        : (statistics?.[statusField[c.status]] ?? 0)}
+                    </strong>
+                    <span
+                      className={
+                        "block text-[10.5px] text-[#748789] truncate max-[768px]:text-[9.5px]"
+                      }
+                    >
+                      {c.label}
+                    </span>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+          {/* ==================== إجمالي الأرباح (featured profit card) ==================== */}
+          {statistics?.realizedGrossProfit !== undefined && (
+            <Link
+              to="/orders?status=Delivered"
+              className={
+                "profit-card col-span-2 bg-primary text-white rounded-[10px] [padding:20px_22px] relative overflow-hidden flex items-center justify-between gap-[14px] [transition:transform_.2s,_box-shadow_.2s] [&:hover]:[transform:translateY(-2px)] [&:hover]:[box-shadow:0_10px_26px_#00353708] min-[1600px]:[padding:25px] max-[768px]:[padding:16px_17px]"
+              }
+            >
+              <div className={"relative z-[1] min-w-0"}>
+                <span
+                  className={
+                    "flex items-center gap-[7px] text-[11px] font-semibold text-white/85 mb-[12px] max-[768px]:text-[10px] max-[768px]:mb-[9px]"
+                  }
+                >
+                  <TrendingUp size={16} /> إجمالي الأرباح
+                </span>
+                <strong
+                  className={
+                    "block text-[32px] font-bold leading-[1.1] tracking-[-.7px] mb-[8px] max-[768px]:text-[25px]"
+                  }
+                >
+                  {stats.isPending
+                    ? "—"
+                    : money(statistics.realizedGrossProfit)}
+                </strong>
+                <span
+                  className={
+                    "text-[10.5px] text-white/80 max-[768px]:text-[9.5px]"
+                  }
+                >
+                  هامش الربح {statistics.realizedGrossProfitMargin}%
+                </span>
+              </div>
+              <TrendingUp
+                size={96}
                 className={
-                  "stat-card [border:1px_solid_var(--border)] bg-white rounded-[10px] [padding:20px_19px] [transition:transform_.2s,_box-shadow_.2s] [&:hover]:[transform:translateY(-2px)] [&:hover]:[box-shadow:0_7px_20px_#123a3a08] [&>strong]:block [&>strong]:text-[31px] [&>strong]:leading-[1.2] [&>strong]:font-semibold [&>strong]:tracking-[-.8px] [&>strong]:[margin:16px_0_17px] min-[1600px]:[padding:25px] min-[1600px]:[&>strong]:text-[36px] max-[768px]:[padding:15px_13px] max-[768px]:[&>strong]:text-[29px] max-[768px]:[&>strong]:[margin:13px_0]"
+                  "absolute [stroke-width:.6] text-white/10 end-[-18px] top-[-18px] max-[768px]:hidden"
                 }
-                key={c.label}
-                to={
-                  c.status === "stock"
-                    ? "/inventory?lowStock=5"
-                    : `/orders${query({ status: c.status })}`
+                aria-hidden="true"
+              />
+            </Link>
+          )}
+          {/* ==================== إجمالي الطلبات ==================== */}
+          {statistics && (
+            <div
+              className={
+                "[border:1px_solid_var(--border)] bg-white rounded-[10px] [padding:20px_19px] max-[768px]:[padding:15px_13px]"
+              }
+            >
+              <div
+                className={
+                  "flex items-center justify-between gap-[8px] text-[#748789] text-[11px] [&_svg]:text-[#6a9895] max-[768px]:text-[10px]"
                 }
               >
-                <div
-                  className={
-                    "stat-top flex items-center justify-between gap-[8px] text-[#748789] text-[11px] [&_svg]:text-[#6a9895] max-[768px]:text-[10px] max-[768px]:items-start max-[768px]:[&_svg]:w-[16px]"
-                  }
-                >
-                  <span>{c.label}</span>
-                  <c.icon size={19} />
-                </div>
-                <strong>{pending ? "—" : value}</strong>
-                <div
-                  className={
-                    "stat-bottom flex items-center justify-between text-[9px] text-[#96a2a2] gap-[5px] [&_svg]:text-[#6f8e8c] max-[768px]:text-[8px] max-[768px]:leading-[1.5] max-[768px]:[&_svg]:hidden"
-                  }
-                >
-                  <span>{c.note}</span>
-                  <ArrowUpRight size={15} />
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      )}
-      {statistics && (
-        <div
-          className={
-            "stat-grid grid grid-cols-[repeat(4,_minmax(0,_1fr))] gap-[17px] mb-[28px] min-[768px]:max-[1200px]:[grid-template-columns:1fr_1fr] max-[768px]:[grid-template-columns:1fr_1fr] max-[768px]:gap-[11px] max-[768px]:mb-[20px] [&>div]:[border:1px_solid_var(--border)] [&>div]:bg-white [&>div]:rounded-[10px] [&>div]:[padding:20px_19px] [&_strong]:block [&_strong]:text-[25px] [&_strong]:font-semibold [&_strong]:tracking-[-.6px] [&_strong]:[margin:14px_0_3px] [&_.lbl]:flex [&_.lbl]:items-center [&_.lbl]:justify-between [&_.lbl]:gap-[8px] [&_.lbl]:text-[#748789] [&_.lbl]:text-[11px] [&_.lbl_svg]:text-[#6a9895] [&_small]:text-[9px] [&_small]:text-[#96a2a2]"
-          }
-        >
-          <div>
-            <div className="lbl">
-              <span>إجمالي الطلبات</span>
-              <ShoppingBag size={18} />
+                <span>إجمالي الطلبات</span>
+                <ShoppingBag size={18} />
+              </div>
+              <strong
+                className={
+                  "block text-[25px] font-semibold tracking-[-.6px] [margin:14px_0_3px] max-[768px]:text-[21px]"
+                }
+              >
+                {statistics.totalOrders}
+              </strong>
+              <small className={"text-[9px] text-[#96a2a2]"}>
+                ضمن الفترة المحددة ونطاقك
+              </small>
             </div>
-            <strong>{statistics.totalOrders}</strong>
-            <small>ضمن الفترة المحددة ونطاقك</small>
-          </div>
-          {statistics.deliveredItemValue !== undefined && (
-            <div>
-              <div className="lbl">
+          )}
+          {/* ==================== المبيعات المؤكدة ==================== */}
+          {statistics?.deliveredItemValue !== undefined && (
+            <div
+              className={
+                "[border:1px_solid_var(--border)] bg-white rounded-[10px] [padding:20px_19px] max-[768px]:[padding:15px_13px]"
+              }
+            >
+              <div
+                className={
+                  "flex items-center justify-between gap-[8px] text-[#748789] text-[11px] [&_svg]:text-[#6a9895] max-[768px]:text-[10px]"
+                }
+              >
                 <span>المبيعات المؤكدة</span>
                 <Wallet size={18} />
               </div>
-              <strong>{money(statistics.deliveredItemValue)}</strong>
-              <small>قيمة العناصر المُسلَّمة، بعد خصم المرتجعات</small>
+              <strong
+                className={
+                  "block text-[25px] font-semibold tracking-[-.6px] [margin:14px_0_3px] max-[768px]:text-[21px]"
+                }
+              >
+                {money(statistics.deliveredItemValue)}
+              </strong>
+              <small className={"text-[9px] text-[#96a2a2]"}>
+                قيمة العناصر المُسلَّمة، بعد خصم المرتجعات
+              </small>
             </div>
           )}
-          <div>
-            <div className="lbl">
-              <span>المرتجعات</span>
-              <Undo2 size={18} />
+          {/* ==================== المرتجعات (merged returns card) ==================== */}
+          {statistics && (
+            <div
+              className={
+                "returns-card [border:1px_solid_#f3dedb] bg-[#fdf8f7] rounded-[10px] [padding:16px_17px] flex flex-col gap-[9px] max-[768px]:[padding:13px]"
+              }
+            >
+              <div
+                className={
+                  "flex items-center gap-[7px] text-[10.5px] font-semibold text-[#a24b43]"
+                }
+              >
+                <Undo2 size={15} /> المرتجعات
+              </div>
+              <div className={"flex items-center justify-between"}>
+                <span className={"text-[9.5px] text-[#9c7572]"}>العدد</span>
+                <strong
+                  className={"text-[14px] font-semibold text-[#7a3a34]"}
+                >
+                  {statistics.returnedOrders +
+                    statistics.partiallyReturnedOrders}
+                </strong>
+              </div>
+              <div className={"flex items-center justify-between"}>
+                <span className={"text-[9.5px] text-[#9c7572]"}>
+                  نسبة الإرجاع
+                </span>
+                <strong
+                  className={"text-[14px] font-semibold text-[#7a3a34]"}
+                >
+                  {statistics.returnRate}%
+                </strong>
+              </div>
+              {statistics.returnedValue !== undefined && (
+                <div className={"flex items-center justify-between"}>
+                  <span className={"text-[9.5px] text-[#9c7572]"}>
+                    القيمة
+                  </span>
+                  <strong
+                    className={"text-[14px] font-semibold text-[#7a3a34]"}
+                  >
+                    {money(statistics.returnedValue)}
+                  </strong>
+                </div>
+              )}
             </div>
-            <strong>
-              {statistics.returnedOrders + statistics.partiallyReturnedOrders}
+          )}
+          {/* ==================== أصناف منخفضة المخزون ==================== */}
+          <Link
+            to="/inventory?lowStock=5"
+            className={
+              "[border:1px_solid_var(--border)] bg-white rounded-[10px] [padding:20px_19px] [transition:transform_.2s,_box-shadow_.2s] [&:hover]:[transform:translateY(-2px)] [&:hover]:[box-shadow:0_7px_20px_#123a3a08] max-[768px]:[padding:15px_13px]"
+            }
+          >
+            <div
+              className={
+                "flex items-center justify-between gap-[8px] text-[#748789] text-[11px] [&_svg]:text-[#6a9895] max-[768px]:text-[10px]"
+              }
+            >
+              <span>أصناف منخفضة المخزون</span>
+              <Boxes size={18} />
+            </div>
+            <strong
+              className={
+                "block text-[25px] font-semibold tracking-[-.6px] [margin:14px_0_3px] max-[768px]:text-[21px]"
+              }
+            >
+              {lowStock.isPending ? "—" : (lowStock.data?.pagination?.total ?? 0)}
             </strong>
-            <small>
-              {statistics.returnedValue !== undefined
-                ? `قيمة العناصر ${money(statistics.returnedValue)}`
-                : "طلبات مرتجعة، كليًا أو جزئيًا"}
+            <small className={"text-[9px] text-[#96a2a2]"}>
+              5 أو أقل من المتاح
             </small>
-          </div>
-          <div>
-            <div className="lbl">
-              <span>نسبة الإرجاع</span>
-              <Percent size={18} />
-            </div>
-            <strong>{statistics.returnRate}%</strong>
-            <small>من إجمالي الطلبات ضمن النطاق</small>
-          </div>
+          </Link>
         </div>
       )}
+      {admin(user?.role) && (
+        <section className={PANEL_CLASS}>
+          <div className={PANEL_HEADING_CLASS}>
+            <div>
+              <h2>
+                <Users size={17} /> أداء الموظفين
+              </h2>
+              <p className={"muted text-muted-foreground font-normal"}>
+                القطع المباعة والطلبات المسلّمة لكل موظف، ضمن نفس النطاق الزمني أعلاه.
+              </p>
+            </div>
+          </div>
+          <div className={"[padding:0_23px_23px]"}>
+            {employeePerf.error ? (
+              <ErrorBox
+                error={employeePerf.error}
+                retry={() => void employeePerf.refetch()}
+              />
+            ) : employeePerf.isPending ? (
+              <Loading />
+            ) : employeePerf.data.data ? (
+              <EmployeePerformanceGrid employees={employeePerf.data.data.employees} />
+            ) : null}
+          </div>
+        </section>
+      )}
+      <section className={PANEL_CLASS}>
+        <div className={PANEL_HEADING_CLASS}>
+          <div>
+            <h2>
+              <LineChart size={17} /> تحليلات المبيعات
+            </h2>
+            <p className={"muted text-muted-foreground font-normal"}>
+              اتجاه المبيعات، والموديلات والألوان والمقاسات الأكثر مبيعًا، ضمن النطاق الزمني المحدد أعلاه.
+            </p>
+          </div>
+        </div>
+        <div
+          className={
+            "[padding:0_23px_24px] max-[768px]:[padding:0_17px_20px]"
+          }
+        >
+          <div
+            className={
+              "sales-trend-card [border:1px_solid_var(--border)] rounded-[11px] [padding:18px_20px_16px] mb-[20px] max-[768px]:[padding:15px_14px_12px]"
+            }
+          >
+            <div
+              className={
+                "flex items-center justify-between gap-[10px] flex-wrap mb-[8px]"
+              }
+            >
+              <h3 className={"text-[12.5px] font-semibold text-[#355052]"}>
+                اتجاه المبيعات
+              </h3>
+              {charts.data && (
+                <span className={"text-[10.5px] text-[#748789]"}>
+                  إجمالي الوحدات المُباعة:{" "}
+                  <strong className={"text-[#234d4d] font-semibold"}>
+                    {salesTotalSold.toLocaleString("en-US")}
+                  </strong>
+                </span>
+              )}
+            </div>
+            {charts.isPending ? (
+              <Loading />
+            ) : charts.error ? (
+              <ErrorBox
+                error={charts.error}
+                retry={() => void charts.refetch()}
+              />
+            ) : (
+              <SalesTrendChart
+                data={charts.data.data.dailySales.map((d) => ({
+                  date: d.date,
+                  value: d.soldQuantity,
+                }))}
+                valueLabel="وحدة"
+              />
+            )}
+          </div>
+          <div
+            className={
+              "grid grid-cols-3 gap-[18px] max-[1200px]:grid-cols-1 max-[768px]:gap-[14px]"
+            }
+          >
+            <div
+              className={
+                "[border:1px_solid_var(--border)] rounded-[11px] [padding:18px_19px] min-w-0"
+              }
+            >
+              <h3
+                className={
+                  "text-[12.5px] font-semibold text-[#355052] mb-[14px]"
+                }
+              >
+                الموديلات الأكثر مبيعًا
+              </h3>
+              {charts.isPending ? (
+                <Loading />
+              ) : (
+                <SalesRankList rows={modelRows} emptyLabel="الموديلات" />
+              )}
+            </div>
+            <div
+              className={
+                "[border:1px_solid_var(--border)] rounded-[11px] [padding:18px_19px] min-w-0"
+              }
+            >
+              <h3
+                className={
+                  "text-[12.5px] font-semibold text-[#355052] mb-[14px]"
+                }
+              >
+                الألوان الأكثر مبيعًا
+              </h3>
+              {charts.isPending ? (
+                <Loading />
+              ) : (
+                <SalesRankList rows={colorRows} emptyLabel="الألوان" />
+              )}
+            </div>
+            <div
+              className={
+                "[border:1px_solid_var(--border)] rounded-[11px] [padding:18px_19px] min-w-0"
+              }
+            >
+              <h3
+                className={
+                  "text-[12.5px] font-semibold text-[#355052] mb-[14px]"
+                }
+              >
+                المقاسات الأكثر مبيعًا
+              </h3>
+              {charts.isPending ? (
+                <Loading />
+              ) : (
+                <SalesRankList rows={sizeRows} emptyLabel="المقاسات" />
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
       {summary && (
         <section className={PANEL_CLASS}>
           <div className={PANEL_HEADING_CLASS}>
@@ -513,32 +889,6 @@ export default function Overview() {
           )}
         </div>
       </section>
-      {admin(user?.role) && (
-        <section className={PANEL_CLASS}>
-          <div className={PANEL_HEADING_CLASS}>
-            <div>
-              <h2>
-                <Users size={17} /> أداء الموظفين
-              </h2>
-              <p className={"muted text-muted-foreground font-normal"}>
-                القطع المباعة والطلبات المسلّمة لكل موظف، ضمن نفس النطاق الزمني أعلاه.
-              </p>
-            </div>
-          </div>
-          <div className={"[padding:0_23px_23px]"}>
-            {employeePerf.error ? (
-              <ErrorBox
-                error={employeePerf.error}
-                retry={() => void employeePerf.refetch()}
-              />
-            ) : employeePerf.isPending ? (
-              <Loading />
-            ) : employeePerf.data.data ? (
-              <EmployeePerformanceGrid employees={employeePerf.data.data.employees} />
-            ) : null}
-          </div>
-        </section>
-      )}
       <div
         className={
           "overview-grid grid grid-cols-1 gap-[23px] [&_.panel]:mb-0 max-[768px]:gap-[19px]"
@@ -623,82 +973,6 @@ export default function Overview() {
             </Link>
           </Button>
         </section>
-      </div>
-      <section className={PANEL_CLASS}>
-        <div
-          className={
-            "panel-heading flex items-center justify-between gap-[12px] [padding:24px_23px_19px] [&_h2]:text-[16px] [&_h2]:mb-[5px] [&_p]:text-[10px] [&_p]:mb-0 max-[768px]:[padding:20px_17px_17px] max-[768px]:flex-col max-[768px]:items-start max-[768px]:gap-[10px]"
-          }
-        >
-          <div>
-            <h2>اتجاه المبيعات</h2>
-            <p className={"muted text-muted-foreground font-normal"}>
-              الوحدات المُسلَّمة، حسب اليوم، ضمن النطاق الزمني المحدد أعلاه.
-            </p>
-          </div>
-        </div>
-        <div
-          className={
-            "[padding:4px_23px_24px] max-[768px]:[padding:4px_17px_20px]"
-          }
-        >
-          {charts.isPending ? (
-            <Loading />
-          ) : charts.error ? (
-            <ErrorBox
-              error={charts.error}
-              retry={() => void charts.refetch()}
-            />
-          ) : (
-            <BarChart
-              data={charts.data.data.dailySales.map((d) => ({
-                label: d.date.slice(5),
-                value: d.soldQuantity,
-              }))}
-              valueLabel="الوحدات المُسلَّمة"
-            />
-          )}
-        </div>
-      </section>
-      <div
-        className={
-          "overview-grid grid grid-cols-3 gap-[23px] mb-[22px] max-[1200px]:grid-cols-1 max-[768px]:gap-[14px]"
-        }
-      >
-        {(
-          [
-            [
-              "الموديلات الأكثر مبيعًا",
-              charts.data?.data.topModels,
-              "الموديلات",
-            ],
-            ["الألوان الأكثر مبيعًا", charts.data?.data.topColors, "الألوان"],
-            ["المقاسات الأكثر مبيعًا", charts.data?.data.topSizes, "المقاسات"],
-          ] as const
-        ).map(([title, rows, key]) => (
-          <section
-            key={key}
-            className={
-              "panel bg-white [border:1px_solid_var(--border)] rounded-[11px] overflow-hidden min-w-0 [padding:20px_21px]"
-            }
-          >
-            <h2 className={"text-[13px] mb-[14px]"}>{title}</h2>
-            {charts.isPending ? (
-              <Loading />
-            ) : (
-              <RankedList
-                rows={(rows ?? []).map((row) => ({
-                  label:
-                    typeof row._id === "object"
-                      ? `${row._id.name} (${row._id.modelCode})`
-                      : String(row._id),
-                  value: row.soldQuantity,
-                }))}
-                emptyLabel={key}
-              />
-            )}
-          </section>
-        ))}
       </div>
       <div
         className={
