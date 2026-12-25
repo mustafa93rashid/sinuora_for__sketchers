@@ -633,11 +633,9 @@ export interface GovernorateDistribution {
 // error for it.
 export interface EmployeePerformanceEntry {
   _id: string;
-  employeeId: string | null;
   fullName: string;
   role: Role;
   avatar: string | null;
-  presence: Presence;
   unitsSold: number;
   deliveredOrders: number;
   returnedUnits: number;
@@ -654,9 +652,17 @@ export interface EmployeePerformance {
     timezone: string;
   };
 }
-// Overview badge modal's session/activity data - management-only
-// (superadmin/manager), fetched on demand per employee when their card's
-// modal opens, never preloaded for the whole roster.
+// Team Members (/users) page - the roster list itself is already
+// superadmin/manager-only (see Users.tsx's route guard), so every row
+// here carries live presence alongside the existing User fields.
+export interface TeamMember extends User {
+  presence: Presence;
+}
+// Team Members badge modal's session/activity data - fetched on demand per
+// member when their card's modal opens, never preloaded for the whole
+// roster. Purely identity/session data - no sales figures here, those stay
+// in the Overview dashboard's separate, unrelated Employee Performance
+// section.
 export type SessionEndReason = "manual" | "superseded" | "expired";
 export interface SessionHistoryEntry {
   loginAt: string;
@@ -666,20 +672,17 @@ export interface SessionHistoryEntry {
   durationSeconds: number;
   activeDurationSeconds: number;
 }
-export interface EmployeeSessionDetail {
+export interface UserSessionDetail {
   employeeId: string | null;
   fullName: string;
   avatar: string | null;
   presence: Presence;
   lastLogin: { at: string } | null;
   lastLogout: { at: string; reason: SessionEndReason } | null;
-  currentOrRecentSession: SessionHistoryEntry | null;
+  currentSession: SessionHistoryEntry | null;
+  lastSession: SessionHistoryEntry | null;
+  activeWorkingTimeSeconds: number;
   recentSessions: SessionHistoryEntry[];
-  allTime: {
-    unitsSold: number;
-    completedOrders: number;
-    returnedUnits: number;
-  };
 }
 export interface Response<T> {
   success: boolean;

@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { api, query } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { roleLabel } from "../lib/utils";
-import type { User, Role } from "../lib/types";
+import type { TeamMember, Role } from "../lib/types";
 import {
   PageTitle,
   Button,
@@ -14,9 +14,11 @@ import {
   Modal,
   FieldsForm,
   PANEL_CLASS,
-  Badge,
 } from "../components/ui";
-import { DataTable } from "../components/DataTable";
+import {
+  TeamMemberCard,
+  TeamMemberActivityModal,
+} from "../components/TeamMemberBadge";
 const roles: Role[] = ["superadmin", "manager", "saler", "follow-up"];
 export default function Users() {
   const { user } = useAuth(),
@@ -24,15 +26,18 @@ export default function Users() {
   const [page, setPage] = useState(1),
     [search, setSearch] = useState(""),
     [modal, setModal] = useState(""),
-    [selected, setSelected] = useState<User | null>(null);
+    [selected, setSelected] = useState<TeamMember | null>(null),
+    [activityId, setActivityId] = useState<string | null>(null);
   const result = useQuery({
     queryKey: ["users", page, search],
-    queryFn: () => api<User[]>(`/users${query({ page, search, limit: 15 })}`),
+    queryFn: () => api<TeamMember[]>(`/users${query({ page, search, limit: 15 })}`),
   });
   const done = () => {
     void cache.invalidateQueries({ queryKey: ["users"] });
     setModal("");
   };
+  const activityMember =
+    result.data?.data.find((m) => m._id === activityId) ?? null;
   return (
     <>
       <PageTitle
@@ -69,72 +74,25 @@ export default function Users() {
           <ErrorBox error={result.error} retry={() => void result.refetch()} />
         ) : (
           <>
-            <DataTable
-              rows={result.data.data}
-              columns={[
-                {
-                  header: "عضو الفريق",
-                  cell: ({ row }) => (
-                    <div>
-                      <strong>{row.original.fullName}</strong>
-                      <small>{row.original.email}</small>
-                    </div>
-                  ),
-                },
-                {
-                  header: "الدور",
-                  cell: ({ row }) => roleLabel(row.original.role),
-                },
-                {
-                  header: "الحالة",
-                  cell: ({ row }) => (
-                    <Badge>
-                      {!row.original.isAccountActivated
-                        ? "Pending activation"
-                        : row.original.isActive
-                          ? "Active"
-                          : "Inactive"}
-                    </Badge>
-                  ),
-                },
-                ...(user?.role === "superadmin"
-                  ? [
-                      {
-                        header: "الإجراءات",
-                        cell: ({ row }: { row: { original: User } }) => (
-                          <div
-                            className={
-                              "inline-actions flex gap-[5px] items-center flex-wrap [&_.btn]:text-[10px] [&_.btn]:min-h-[35px] max-[768px]:gap-[8px] max-[768px]:[&_.btn]:min-h-[42px]"
-                            }
-                          >
-                            {["role", "status", "delete"].map((action) => (
-                              <Button
-                                key={action}
-                                variant={
-                                  action === "delete" ? "danger" : "ghost"
-                                }
-                                disabled={row.original._id === user._id}
-                                onClick={() => {
-                                  setSelected(row.original);
-                                  setModal(action);
-                                }}
-                              >
-                                {action === "role"
-                                  ? "تغيير الدور"
-                                  : action === "status"
-                                    ? row.original.isActive
-                                      ? "إلغاء التنشيط"
-                                      : "تنشيط"
-                                    : "حذف"}
-                              </Button>
-                            ))}
-                          </div>
-                        ),
-                      },
-                    ]
-                  : []),
-              ]}
-            />
+            <div
+              className={
+                "team-grid grid grid-cols-1 min-[560px]:grid-cols-2 min-[900px]:grid-cols-3 min-[1200px]:grid-cols-4 gap-[16px] [padding:20px_21px]"
+              }
+            >
+              {result.data.data.map((member) => (
+                <TeamMemberCard
+                  key={member._id}
+                  member={member}
+                  canManage={user?.role === "superadmin"}
+                  disableActions={member._id === user?._id}
+                  onOpenActivity={() => setActivityId(member._id)}
+                  onAction={(action) => {
+                    setSelected(member);
+                    setModal(action);
+                  }}
+                />
+              ))}
+            </div>
             <Pager
               page={page}
               pagination={result.data.pagination}
@@ -229,6 +187,13 @@ export default function Users() {
           )}
         </FieldsForm>
       </Modal>
+      {activityMember && (
+        <TeamMemberActivityModal
+          memberId={activityMember._id}
+          member={activityMember}
+          onOpenChange={(open) => !open && setActivityId(null)}
+        />
+      )}
     </>
   );
 }

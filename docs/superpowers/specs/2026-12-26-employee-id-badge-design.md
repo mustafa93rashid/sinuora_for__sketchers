@@ -1,26 +1,51 @@
-# Employee ID Badge — Overview Dashboard Redesign
+# Employee ID Badge — Team Members Page Redesign
 
-Status: Approved (2026-12-26)
+Status: Approved (2026-12-26); scope corrected same day (see below)
+
+## Scope correction (2026-12-26)
+
+The first implementation of this spec mistakenly applied the Employee ID
+Badge redesign to the Overview dashboard's "أداء الموظفين" (Employee
+Performance) section. That was wrong — the badge redesign belongs on the
+**Team Members page** (`/users`, "أعضاء الفريق"), which today is a plain
+searchable table of accounts with management actions (change role,
+activate/deactivate, delete). The Overview dashboard's Employee Performance
+section has been fully reverted to its original design, layout, and data —
+it is explicitly **out of scope** for this feature and must not change.
+
+Corrected, this spec covers:
+- **Team Members page** (`pages/Users.tsx`): the account table becomes a
+  grid of premium Employee ID Badge cards - identity and presence only
+  (photo, full name, role, employee ID, online/idle/offline status) - with
+  the existing management actions (role change, activate/deactivate,
+  delete) preserved as buttons on each card, and a new activity modal
+  showing real login/logout/session history.
+- **Backend**: all of the original backend work (permanent employee IDs,
+  `SessionLog` history, activity heartbeat, 3-state presence) is kept
+  exactly as designed - only *where* it's exposed changed, from
+  dashboard-scoped endpoints to `/users`-scoped ones (§5).
+- **No sales/performance figures anywhere in this feature.** The original
+  spec's "all-time performance" modal section is dropped entirely - Team
+  Members is an identity/session-activity view, not a sales view. Sales
+  figures stay exclusively in Overview's Employee Performance section,
+  which this feature never reads from or writes to.
 
 ## Goal
 
-Replace the existing "أداء الموظفين" employee performance cards on the Overview
-dashboard with a premium, vertical **Employee ID Badge** design. Clicking a
-badge opens an activity modal showing real login/logout/session/presence data
-tracked by the backend — no synthetic or mock activity data anywhere.
+Redesign the Team Members page's account cards as a premium, vertical
+**Employee ID Badge**, inspired by a physical workplace ID badge. Clicking
+a badge opens a professional modal showing real login/logout/session
+history tracked by the backend — no synthetic or mock activity data
+anywhere.
 
-## Scope
+## Out of scope (explicitly)
 
-- Backend: employee IDs, session history, activity heartbeat, 3-state
-  presence (online/idle/offline), new/extended dashboard endpoints,
-  authorization.
-- Frontend: badge card component, activity modal, heartbeat client, RTL +
-  responsive styling matching Sinuora's existing teal brand.
-- Out of scope: changing the existing filtered Employee Performance
-  calculations (units sold / delivered orders within the Overview date
-  range) — those stay exactly as they are today and remain synced to the
-  global Overview date filter. The badge adds information; it does not
-  replace that logic.
+- The Overview dashboard and its Employee Performance section — fully
+  reverted, untouched by this feature.
+- Any sales/performance figures (units sold, delivered orders, returns) on
+  the Team Members page or its modal.
+- Changing the existing authentication system, single-session-per-login
+  policy, or role middleware.
 
 ---
 
@@ -29,17 +54,20 @@ tracked by the backend — no synthetic or mock activity data anywhere.
 ### 1.1 `User` model additions (`Backend/src/models/user.model.js`)
 
 ```js
-employeeId: { type: String, unique: true, index: true, default: null },
+employeeId: { type: String, unique: true, sparse: true },
 lastActivityAt: { type: Date, default: null },
 ```
 
-- `employeeId` — permanent, human-readable, format `SNR-0001`. Assigned once
-  at creation, never reassigned, never reused.
-- `lastActivityAt` — denormalized copy of the open session's last heartbeat,
-  kept on `User` so the roster-wide badge grid can compute presence for every
-  employee in the same query that already fetches
-  `User.find({deletedAt:null}).select(...)` for employee performance,
-  instead of joining `SessionLog` per employee.
+- `employeeId` — permanent, human-readable, format `SNR-0001`. Assigned
+  once at creation, never reassigned, never reused. **No `default`** on
+  purpose: a sparse unique index only excludes a genuinely *absent* field,
+  not one holding an explicit `null` — a `default: null` would make
+  Mongoose write that `null` on every insert and collide the very first
+  time two users lacked an ID (caught live, see §9).
+- `lastActivityAt` — denormalized copy of the open session's last
+  heartbeat, kept here so the Team Members list can compute presence for
+  every member in the same query that already fetches the roster, instead
+  of joining `SessionLog` per member.
 
 ### 1.2 New `Counter` model (`Backend/src/models/counter.model.js`)
 
@@ -80,19 +108,21 @@ Indexes: `{ user: 1, loginAt: -1 }` (last-10-sessions query),
 One document per login. This is a pure history log — rows are only ever
 written from real auth events (§2), never backfilled with guessed data.
 
-### 1.4 Backfill script (`Backend/scripts/backfill-employee-ids.js`)
+### 1.4 Backfill script (`Backend/src/employeeId.migration.js`, run via `npm run migrate:employee-ids`)
 
-One-off script, run manually once: assigns `SNR-0001`, `SNR-0002`, … to all
-existing users ordered by `createdAt` ascending, then sets the `Counter`
-document's `seq` to the count assigned so new hires continue the sequence
-correctly. Idempotent (skips users that already have an `employeeId`).
+One-off script: assigns `SNR-0001`, `SNR-0002`, … to all existing users
+ordered by `createdAt` ascending, then syncs the `Counter` document's `seq`
+so new hires continue the sequence correctly. Idempotent (skips users that
+already have an `employeeId`). **Must be run against the real production
+database before this feature is fully live there** — it has only been run
+against a scratch/QA database so far.
 
 ---
 
 ## 2. Session lifecycle (real auth events only)
 
 All changes live in `Backend/src/controllers/auth.controller.js` and a new
-`closeOpenSession` / `openSession` pair of helpers added to
+`openSession` / `closeOpenSession` pair of helpers added to
 `Backend/src/helpers/session.helper.js`.
 
 | Event | Existing code | Addition |
@@ -101,7 +131,7 @@ All changes live in `Backend/src/controllers/auth.controller.js` and a new
 | **Logout** | bumps `tokenVersion`, unsets `refreshToken`, disconnects socket | Close the open `SessionLog` as `manual` |
 | **verifyPasswordChange** | same disconnect/unset pattern | Close the open `SessionLog` as `manual` |
 | **resetPassword** | same disconnect/unset pattern | Close the open `SessionLog` as `manual` |
-| **refreshToken** | rotates refresh token | *(no session write — activity now comes from the heartbeat, §3, not from token refresh)* |
+| **refreshToken** | rotates refresh token | *(no session write — activity comes from the heartbeat, §3, not from token refresh)* |
 
 This directly honors the existing single-session-per-user policy (a new
 login anywhere always invalidates the previous session) — `SessionLog` just
@@ -111,8 +141,9 @@ records that policy's real effects instead of changing it.
 
 There is no background job runner here, so an abandoned open session (app
 closed without logout, e.g. laptop lid shut) is only ever discovered when
-read. Whenever a `SessionLog` is read for a given user (i.e. the admin opens
-that employee's activity modal, §5.2) and the session is still open with:
+read. Whenever a `SessionLog` is read for a given user (i.e. a manager opens
+that member's activity modal on the Team Members page, §5.2) and the
+session is still open with:
 
 ```
 lastActivityAt + JWT_REFRESH_EXPIRES_IN < now   AND   no live socket for that user
@@ -127,40 +158,39 @@ guess.
 
 ## 3. Activity heartbeat (replaces refresh-token as the activity signal)
 
-### 3.1 Client (`Frontend/src/lib`)
+### 3.1 Client (`Frontend/src/lib/heartbeat.ts`)
 
 A small heartbeat module tracks genuine interaction, not just an open tab:
 
-- Listens for `mousemove`, `keydown`, `scroll`, `touchstart`, throttled
-  in-memory to update `lastInteractionAt` at most once/second (no network
-  traffic from this step).
+- Listens for `mousemove`, `keydown`, `scroll`, `touchstart` to update
+  `lastInteractionAt` locally (no network traffic from this step).
 - A repeating timer, every **60s**, checks: tab visible
   (`document.visibilityState === "visible"`) AND `lastInteractionAt` within
   the last 60s → send `POST /auth/heartbeat`. Otherwise skip — a skipped
   tick is exactly what produces an accurate "idle" read server-side.
-- Starts on login, stops on logout/unmount. One heartbeat module instance
-  app-wide (mounted once near the auth provider), not per-page.
+- Mounted once in `lib/auth.tsx`, started/stopped on auth state change, not
+  per-page — so presence stays accurate across the whole app.
 
 ### 3.2 Server — `POST /auth/heartbeat`
 
-New route in `auth.routes.js`, open to all 4 authenticated roles (it only
-ever touches the caller's own session), rate-limited via the existing
-limiter middleware.
+Route in `auth.routes.js`, open to all 4 authenticated roles (it only ever
+touches the caller's own session), rate-limited via `heartbeatLimiter`.
 
 Single atomic pipeline update on the open `SessionLog`:
 
 ```js
-await SessionLog.findOneAndUpdate(
+await SessionLog.updateOne(
   { user: req.user._id, logoutAt: null },
   [{
     $set: {
       activeDurationSeconds: {
         $add: ["$activeDurationSeconds",
-          { $min: [{ $divide: [{ $subtract: [now, "$lastActivityAt"] }, 1000] }, HEARTBEAT_INTERVAL_SECONDS] }],
+          { $min: [{ $max: [{ $divide: [{ $subtract: [now, "$lastActivityAt"] }, 1000] }, 0] }, HEARTBEAT_INTERVAL_SECONDS] }],
       },
       lastActivityAt: now,
     },
   }],
+  { updatePipeline: true },
 );
 await User.updateOne({ _id: req.user._id }, { $set: { lastActivityAt: now } });
 ```
@@ -168,8 +198,7 @@ await User.updateOne({ _id: req.user._id }, { $set: { lastActivityAt: now } });
 `HEARTBEAT_INTERVAL_SECONDS = 60`. Capping each tick's contribution at the
 client's own send interval means one slow/late beat can't inflate active
 time, while a real gap (tab backgrounded, machine asleep, genuinely idle)
-contributes nothing — the same bounded-tick approach standard web analytics
-engagement-time tracking uses, not a fabricated figure.
+contributes nothing.
 
 This is what distinguishes **session duration** (`logoutAt ?? now`
 `− loginAt`, pure wall-clock) from **active working time**
@@ -187,86 +216,72 @@ live socket, now − lastActivityAt ≤ 120s    → online
 live socket, now − lastActivityAt > 120s    → idle
 ```
 
-`120s` (`IDLE_THRESHOLD_SECONDS`) is two missed heartbeat cycles — tolerant
-of one delayed/dropped beat while still reflecting genuine inactivity
-quickly. Socket presence reuses the existing per-user room in
-`config/socket.js` (`io.sockets.adapter.rooms.get('user:<id>')?.size > 0`);
-no new realtime infrastructure needed.
+`120s` (`IDLE_THRESHOLD_SECONDS`) is two missed heartbeat cycles. Socket
+presence reuses the existing per-user room in `config/socket.js`
+(`io.sockets.adapter.rooms.get('user:<id>')?.size > 0`).
 
 ---
 
 ## 5. API surface
 
-### 5.1 Extend `GET /dashboard/employee-performance` (existing route, unchanged roles/permissions)
+### 5.1 Extend `GET /users` (existing route, `Backend/src/controllers/user.controller.js#getAllUsers`, unchanged roles — superadmin/manager)
 
-Per-employee items gain two fields, computed alongside the existing roster
-query (no extra round trip):
+Each row in the existing paginated roster gains one computed field,
+alongside the existing deny-list `.select()` (which already includes
+`employeeId` — it was never excluded):
 
 ```ts
-employeeId: string;
 presence: "online" | "idle" | "offline";
 ```
 
-The existing filtered fields (`unitsSold`, `deliveredOrders`,
-`returnedUnits`, `percentage`) are untouched and remain synced to the
-Overview page's global date range exactly as today — **refined after initial
-approval**: the badge card itself displays these filtered figures, not an
-all-time number, so the single "أداء الموظفين" section never shows two
-different numbers for the same metric in two places. All-time totals live
-only in the modal (§5.2), which is already management-only - this keeps the
-Overview page to one employee-cards section with no duplicate grid.
+Computed per-row via `sessionHelper.presenceFor(user._id, user.lastActivityAt)`
+after the existing query runs — no extra round trip, no schema change to
+the response's other fields.
 
-### 5.2 New `GET /dashboard/employee-sessions/:userId`
+### 5.2 New `GET /users/:id/sessions`
 
-Route-level restriction to **`superadmin` and `manager` only** (stricter
-allow-list than the 4-role dashboard default, matching the requirement that
-session history and activity details are management-only). Fetched lazily
-when a badge's modal opens — never preloaded for the whole roster.
+New file `Backend/src/helpers/userActivity.helper.js`. Route-level
+restriction to **`superadmin` and `manager`** — the same access level as
+the Team Members list route itself (`GET /users`), since viewing the page
+at all already requires that.
 
 ```ts
 {
-  employeeId: string;
+  employeeId: string | null;
   fullName: string;
   avatar: string | null;
   presence: "online" | "idle" | "offline";
   lastLogin: { at: string } | null;
   lastLogout: { at: string; reason: "manual" | "superseded" | "expired" } | null;
-  currentOrRecentSession: {
-    startedAt: string;
-    endedAt: string | null;   // null while ongoing
-    ongoing: boolean;
-    durationSeconds: number;
-    activeDurationSeconds: number;
-  } | null;
-  recentSessions: Array<{      // up to 10, newest first
-    loginAt: string;
-    logoutAt: string | null;
-    reason: "manual" | "superseded" | "expired" | null;
-    durationSeconds: number;
-    activeDurationSeconds: number;
-    ongoing: boolean;
-  }>;
-  allTime: { unitsSold: number; completedOrders: number; returnedUnits: number };
+  currentSession: SessionRow | null;   // the open session, if any
+  lastSession: SessionRow | null;      // the most recent *closed* session
+  activeWorkingTimeSeconds: number;    // currentSession's active time, falling
+                                       // back to lastSession's if nothing is open
+  recentSessions: SessionRow[];        // up to 10, newest first
+}
+// where SessionRow =
+{
+  loginAt: string;
+  logoutAt: string | null;
+  reason: "manual" | "superseded" | "expired" | null;
+  ongoing: boolean;
+  durationSeconds: number;
+  activeDurationSeconds: number;
 }
 ```
 
-`allTime` is computed via one additional unfiltered `Order` aggregation
-grouped by `createdBy` for this one employee, same shape as the existing
-filtered aggregation in §5.1 - this is where the all-time figures moved to
-after the post-approval refinement above.
-
 Before building the response, this endpoint performs the lazy-expiry check
-(§2.1) on that employee's open session, if any.
+(§2.1) on that member's open session, if any. No sales/performance fields
+anywhere in this payload.
 
 All timestamps are ISO strings; the Frontend formats them in `Asia/Baghdad`
-using the existing `dateTime()` helper (`lib/utils.ts`), same as the rest of
-the app.
+using the existing `dateTime()` helper (`lib/utils.ts`).
 
 ---
 
 ## 6. Frontend
 
-### 6.1 Badge card (replaces `EmployeePerformanceGrid`'s card body)
+### 6.1 Badge card (`Frontend/src/components/TeamMemberBadge.tsx`, used only by `pages/Users.tsx`)
 
 Vertical physical-ID-badge layout, reusing the brand's teal (`--primary:
 #007478`) and the existing panel/border tokens:
@@ -274,67 +289,59 @@ Vertical physical-ID-badge layout, reusing the brand's teal (`--primary:
 ```
 ┌───────────────────┐
 │   [Sinuora logo]   │  small, centered, top strip
-│  ─────────────────  │  thin divider, subtle gradient
+│  ─────────────────  │  thin dashed divider
 │                     │
-│     ( photo )       │  circular, 72–84px, actual avatar or initials
+│     ( photo )       │  circular, actual avatar or initials
+│          ●          │  presence dot, bottom-end of photo
 │                     │
 │   Full Name         │  bold
-│   Role label         │  pill, existing roleLabel()
-│   SNR-0001           │  monospace-ish small id chip
+│   Role pill · Status│  existing roleLabel() + account-status Badge
+│   SNR-0001           │  employee ID chip
 │                     │
-│   ● Online           │  presence dot + label (green/amber/grey)
-│                     │
-│  ───────────────────  │
-│  Units sold   Orders  │  two stat columns, synced to the Overview
-│    1,284       312    │  page's global date filter (not all-time)
-└───────────────────┘
+│  [role] [status] [delete]  │  superadmin-only, same actions/labels the
+└───────────────────┘          table had, disabled on the viewer's own row
 ```
 
-- Glassmorphism: translucent white panel (`bg-white/70`), soft
-  `backdrop-blur`, 1px brand-tinted border, subtle teal-to-white gradient
-  background, rounded corners (`rounded-[16px]`) consistent with the app's
-  `--radius`.
+- Glassmorphism: translucent white panel, soft `backdrop-blur`, 1px
+  brand-tinted border, subtle teal-to-white gradient background, rounded
+  corners.
 - Presence dot: green (`online`), amber (`idle`), grey (`offline`) — small
   pulsing animation only on `online`.
-- Top performer keeps the existing gold trophy ribbon treatment.
-- Zero-sales employees render identically (filtered figures just read 0) —
-  same "full roster, nobody excluded" guarantee the current grid already
-  has.
-- Whole card is a `<button>` (not a `Link`) — opens the modal, doesn't
-  navigate.
-- Grid layout, breakpoints, and RTL mirroring reuse the current
-  `employee-grid` responsive classes already in `EmployeePerformance.tsx`.
+- The card's main surface (logo/photo/name/role/ID) is a `role="button"`
+  area that opens the activity modal; the management actions are separate,
+  real `<button>` elements in a footer row, siblings of (not nested inside)
+  that clickable area — native buttons can't nest, so this keeps the
+  actions as real, independently-clickable buttons without needing
+  `stopPropagation`.
+- Manager sees the cards with no actions footer (view-only), exactly like
+  the table's manager view today.
+- Grid layout and RTL mirroring: responsive 1→2→3→4 columns.
 
 ### 6.2 Activity modal
 
-Built on the existing `Modal` component (`components/ui.tsx`, Radix
-`Dialog`). The whole "أداء الموظفين" section (cards and modal both) is
-already wrapped in `admin(user?.role)` in `Overview.tsx`, same gate as
-before this feature — so in practice only `superadmin`/`manager` ever
-reach the modal at all. `/dashboard/employee-sessions/:userId` enforces
-that independently at the route level regardless (§5.2, §7).
+Built on the existing `Modal` component. Fetches `GET /users/:id/sessions`
+when opened (not preloaded for the whole roster).
 
 Content:
 - Header: photo + full name + role + employee ID.
-- Presence: live dot + label, same visual language as the card.
-- All-time performance: units sold, completed orders, returned units
-  (`allTime`, §5.2) — the figures the badge card itself no longer shows
-  after the post-approval refinement (§5.1).
+- Presence: live dot + label.
 - Last login (Baghdad time).
-- Last logout (Baghdad time) — or "لم يسجّل خروجًا بعد" if none exists yet.
-- Current/most recent session: duration (wall clock) *and* active working
-  time, shown as two distinct figures so they're never confused.
-- Last 10 sessions: compact list/table — login time, logout time (or "جارية
-  الآن"), duration, active time, end reason translated to Arabic (يدوي /
-  استُبدلت بجلسة جديدة / انتهت بسبب عدم النشاط).
+- Last logout (Baghdad time, with reason) — or "لم يسجّل خروجًا بعد" if
+  none exists yet.
+- Current session duration — or "لا توجد جلسة نشطة" if nothing is open.
+- Last session duration (the most recent *closed* session — a distinct
+  figure from "current", so both can be shown even when one of them is
+  null).
+- Active working time (one summary figure: the current session's if
+  online, else the last session's).
+- Last 10 sessions: compact list — login time, logout time (or "جارية
+  الآن"), duration, active time.
 - Loading/error states follow the existing `Loading`/`ErrorBox` patterns.
 
 ### 6.3 Heartbeat integration
 
-The heartbeat module (§3.1) is mounted once at the app shell level (next to
-wherever `useAuth`'s provider lives), started/stopped on auth state change,
-not per-page — so presence stays accurate across the whole app, not just
-while Overview is open.
+Unchanged from the original design — mounted once in `lib/auth.tsx`,
+started/stopped on auth state change.
 
 ---
 
@@ -342,8 +349,10 @@ while Overview is open.
 
 | Data | Who sees it |
 |---|---|
-| Badge card (name, role, employee ID, presence, filtered units/orders) | Whoever already sees the Employee Performance section today — admins (`superadmin`/`manager`) per `admin()`/`isAdmin()`, same gate as now |
-| All-time stats / session history / activity modal contents | `superadmin` and `manager` only, enforced at the route level on `/dashboard/employee-sessions/:userId` |
+| Team Members page itself | `superadmin`/`manager` only (existing route guard, unchanged) |
+| Badge card (photo, name, role, employee ID, presence, account status) | Same as the page itself |
+| Management actions (role/status/delete) | `superadmin` only, exactly as today |
+| Activity modal (session history) | Same `superadmin`/`manager` access as the page, enforced again at the route level on `GET /users/:id/sessions` |
 | Heartbeat | Any authenticated user — it only ever writes to their own open session |
 
 No change to the existing authentication system (JWT access/refresh
@@ -354,46 +363,48 @@ only adds read/write surface on top of it.
 
 ## 8. Testing
 
-- **Backend** (`node --test`, added to the explicit list in
-  `package.json`'s `test` script):
-  - `employeeId` sequence assignment (`Counter`, concurrent-safe).
+- **Backend** (`node --test`, explicit list in `package.json`'s `test`
+  script):
+  - `employeeId` sequence assignment (`Counter`, concurrent-safe) — via
+    `formatEmployeeId`/`nextEmployeeId` in `session.helper.js`.
   - `SessionLog` lifecycle: login closes prior session as `superseded`,
     opens new one; logout/password-change/reset close as `manual`.
-  - Heartbeat's active-duration pipeline math (capped contribution).
+  - Heartbeat's active-duration pipeline math (capped contribution),
+    including a regression test asserting `updatePipeline: true` reaches
+    the driver call (§9).
   - Lazy-expiry closing math (`lastActivityAt + TTL`).
   - Presence derivation (online/idle/offline) given socket + heartbeat
     inputs.
-  - `employee-sessions` all-time aggregation and session-row duration math.
-  - Role gating on `/dashboard/employee-sessions/:userId` (403 for
-    `saler`/`follow-up`).
+  - `userActivityHelper.buildSessionRow` duration math (open vs. closed
+    sessions) and the admin-gate on `getUserSessionDetail`.
+  - `buildEmployeePerformanceRows`/`getEmployeePerformance` (Overview's
+    Employee Performance section) stay on their **original**, unmodified
+    assertions — no employeeId/presence fields leaked into that payload.
 - **Frontend** (`vitest run`):
-  - Badge renders all roster members including zero-sales employees.
-  - Presence dot reflects the three states.
-  - Modal fetches and renders session data only for admin roles; omits the
-    section otherwise.
   - Heartbeat module sends at most once per interval and only while
-    active+visible (fake timers).
-- Existing full backend + frontend suites must stay green — nothing here
-  touches unrelated routes, so no regressions expected, but both run before
-  this is considered done.
+    active+visible.
+  - `formatDuration`/presence/reason label helpers.
+  - `EmployeePerformance.tsx` (Overview) is back to its original,
+    unmodified component — no badge-related test coverage needed there.
+- Existing full backend + frontend suites must stay green.
 
 ---
 
-## 9. Found and fixed during live verification
+## 9. Found and fixed during live verification (first implementation pass)
 
 Two real bugs surfaced only once the feature ran against a live isolated
 stack (scratch mongod + Backend + Frontend, never the real Atlas cluster)
-and are now covered by regression tests:
+and are now covered by regression tests. Both fixes are still part of the
+backend code after the scope correction above — only the endpoint
+locations moved from `/dashboard/*` to `/users/*`.
 
 - **`employeeId`'s sparse unique index collided on the second user without
   one.** The schema had `default: null`, so Mongoose wrote an explicit
   `null` on every insert — a sparse index only excludes a genuinely *absent*
   field, not one holding `null`, so two such users collided on
-  `employeeId: null`. Fixed by dropping the `default` entirely
-  (`user.model.js`).
+  `employeeId: null`. Fixed by dropping the `default` entirely.
 - **The heartbeat's pipeline update (`SessionLog.updateOne(filter, [stage])`)
   threw "Cannot pass an array to query updates unless the `updatePipeline`
   option is set"** under this project's Mongoose 9.x. Fixed by passing
-  `{ updatePipeline: true }` as the third argument (`session.helper.js`);
-  covered by a new regression test asserting that option reaches the
-  driver call.
+  `{ updatePipeline: true }` as the third argument; covered by a regression
+  test asserting that option reaches the driver call.

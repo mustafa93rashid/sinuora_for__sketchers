@@ -48,6 +48,12 @@ router.get("/team", [auth, role(["superadmin", "manager", "saler"])], asyncHandl
 
 router.get("/:id", [auth, role(["superadmin"]), ...userIdValidation], asyncHandler(userController.getUserById));
 
+// Team Members page's activity modal - same superadmin/manager access as
+// the list route above (GET "/"), since viewing the page at all already
+// requires that.
+
+router.get("/:id/sessions", [auth, role(["superadmin", "manager"]), ...userIdValidation], asyncHandler(userController.getUserSessions));
+
 router.patch("/:id/status", [auth, role(["superadmin"]), ...userIdValidation, ...updateUserStatusValidation], asyncHandler(userController.updateUserStatus));
 
 router.patch("/:id/role", [auth, role(["superadmin"]), ...userIdValidation, ...updateUserRoleValidation], asyncHandler(userController.updateUserRole));

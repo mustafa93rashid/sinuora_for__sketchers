@@ -1,5 +1,5 @@
 
-const { query, param, validationResult } = require("express-validator");
+const { query, validationResult } = require("express-validator");
 
 // ==================== Validation Error Handler ====================
 
@@ -93,18 +93,9 @@ const salesChartsValidation = [
 ];
 
 
-// ==================== Employee Session Detail Validation ====================
-
-const employeeSessionsValidation = [
-  param("userId").isMongoId().withMessage("معرّف الموظف غير صالح"),
-
-  validate,
-];
-
 // ==================== Export Validation ====================
 
 module.exports = {
   dashboardOverviewValidation,
   salesChartsValidation,
-  employeeSessionsValidation,
 };

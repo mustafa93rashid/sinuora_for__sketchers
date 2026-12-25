@@ -1,6 +1,7 @@
 const { changeUser } = require("../helpers/userAdmin.helper");
 const { getDashboardUrl } = require("../config/frontend");
-const { versionFilter, disconnectUser, sensitiveUnset, nextEmployeeId } = require("../helpers/session.helper");
+const { versionFilter, disconnectUser, sensitiveUnset, nextEmployeeId, presenceFor } = require("../helpers/session.helper");
+const userActivityHelper = require("../helpers/userActivity.helper");
 const cookiesService = require("../utils/cookiesService");
 const fail = (message, statusCode = 400) => { throw Object.assign(new Error(message), { statusCode }); };
 const { escapeRegex } = require("../helpers/search.helper");
@@ -169,11 +170,38 @@ class UserController {
       User.countDocuments(filter),
     ]);
 
+    // Live presence (Socket.IO connection + heartbeat recency) for the
+    // Team Members page's badge grid - computed at response time, never
+    // stored, so it's always derived from the moment this request ran.
+    const withPresence = users.map((u) => ({
+      ...u.toObject(),
+      presence: presenceFor(u._id, u.lastActivityAt),
+    }));
+
     return res.status(200).json({
       success: true,
       results: users.length,
       pagination: buildPaginationResponse(pageNumber, limitNumber, totalUsers),
-      data: users,
+      data: withPresence,
+    });
+  };
+
+  // ==================== Get User Session Activity ====================
+  // Team Members page's activity modal - superadmin/manager only, enforced
+  // both at the route level (role middleware) and defensively inside the
+  // helper itself (returns null for a non-admin, same pattern used
+  // elsewhere in this codebase).
+
+  getUserSessions = async (req, res) => {
+    const data = await userActivityHelper.getUserSessionDetail(
+      req.user,
+      req.params.id,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "تم جلب نشاط العضو بنجاح",
+      data,
     });
   };
 
