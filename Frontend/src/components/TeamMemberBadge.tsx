@@ -45,18 +45,9 @@ function PresenceDot({
       aria-label={PRESENCE_LABEL[presence]}
       title={PRESENCE_LABEL[presence]}
     >
-      {presence === "online" && (
-        <span
-          className={cn(
-            "absolute inline-flex w-full h-full rounded-full opacity-60 animate-ping",
-            PRESENCE_DOT_CLASS[presence],
-          )}
-          aria-hidden="true"
-        />
-      )}
       <span
         className={cn(
-          "relative w-[10px] h-[10px] rounded-full [border:2px_solid_white] [box-shadow:0_0_0_1px_#dfe7e5]",
+          "w-[10px] h-[10px] rounded-full [border:2px_solid_white] [box-shadow:0_0_0_1px_#dfe7e5]",
           PRESENCE_DOT_CLASS[presence],
         )}
         aria-hidden="true"
@@ -82,7 +73,7 @@ function MemberAvatar({
         alt=""
         style={style}
         className={
-          "rounded-full object-cover shrink-0 [border:3px_solid_white] [box-shadow:0_0_0_1px_var(--border),0_6px_16px_#0074781a]"
+          "rounded-full object-cover shrink-0 [border:3px_solid_white] [box-shadow:0_0_0_1px_var(--border)]"
         }
       />
     );
@@ -91,7 +82,7 @@ function MemberAvatar({
     <span
       style={style}
       className={
-        "inline-flex items-center justify-center rounded-full bg-[#e8f1ef] text-primary font-[650] text-[26px] shrink-0 [border:3px_solid_white] [box-shadow:0_0_0_1px_var(--border),0_6px_16px_#0074781a]"
+        "inline-flex items-center justify-center rounded-full bg-[#e8f1ef] text-primary font-[650] text-[26px] shrink-0 [border:3px_solid_white] [box-shadow:0_0_0_1px_var(--border)]"
       }
     >
       {initials(fullName)}
@@ -110,8 +101,8 @@ function accountStatus(member: TeamMember) {
 function badgeCardClass() {
   return cn(
     "team-badge relative flex flex-col items-center text-center overflow-hidden",
-    "bg-gradient-to-b from-white/90 to-[#eef7f6]/75 backdrop-blur-[6px]",
-    "[border:1px_solid_#ffffffa6] rounded-[18px] [box-shadow:0_1px_0_#ffffff_inset,0_10px_28px_#0074780f]",
+    "bg-white [border:1px_solid_var(--border)] rounded-[14px] [box-shadow:0_2px_8px_#12353008]",
+    "[transition:box-shadow_.2s,border-color_.2s] hover:[box-shadow:0_6px_18px_#1235300f] hover:[border-color:#d6e3e1]",
   );
 }
 
@@ -144,7 +135,7 @@ export function TeamMemberCard({
       >
         <div
           className={
-            "badge-strip w-full flex items-center justify-center [padding:12px_14px_10px] bg-gradient-to-l from-primary/10 via-primary/[0.04] to-transparent [border-bottom:1px_dashed_#00747833]"
+            "badge-strip w-full flex items-center justify-center [padding:12px_14px_10px] bg-[#f4f9f8] [border-bottom:1px_solid_var(--border)]"
           }
         >
           <img
