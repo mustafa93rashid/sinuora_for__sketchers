@@ -113,6 +113,17 @@ const refreshTokenLimiter = createLimiter({
 
 const activationLimiter = createLimiter({ windowMs: 15 * 60 * 1000, limit: 10, message: "محاولات تفعيل كثيرة جدًا" });
 
+// ==================== Activity Heartbeat Limiter ====================
+// The Frontend sends at most one heartbeat/minute while active - this cap
+// is generous headroom above that (one every ~15s sustained) purely as an
+// abuse backstop, not a throttle on legitimate use.
+
+const heartbeatLimiter = createLimiter({
+  windowMs: 5 * 60 * 1000,
+  limit: 20,
+  message: "طلبات نشاط كثيرة جدًا. يرجى المحاولة مرة أخرى بعد قليل.",
+});
+
 module.exports = {
   activationLimiter,
   signinLimiter,
@@ -124,4 +135,5 @@ module.exports = {
   forgotPasswordLimiter,
   resetPasswordLimiter,
   refreshTokenLimiter,
+  heartbeatLimiter,
 };

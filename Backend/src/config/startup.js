@@ -27,7 +27,7 @@ const assertTransactionsAvailable = async () => {
 };
 const initializeDatabase = async () => {
   await assertTransactionsAvailable();
-  const models = ["user", "product", "productVariant", "order", "orderReturn", "orderStatusHistory", "inventoryTransaction", "maintenanceJob", "incomingBatch", "incomingBatchHistory"];
+  const models = ["user", "product", "productVariant", "order", "orderReturn", "orderStatusHistory", "inventoryTransaction", "maintenanceJob", "incomingBatch", "incomingBatchHistory", "counter", "sessionLog"];
   for (const name of models) {
     try {
       await require(`../models/${name}.model`).createIndexes();

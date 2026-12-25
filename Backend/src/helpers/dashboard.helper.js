@@ -2,7 +2,9 @@
 const Order = require("../models/order.model");
 const ProductVariant = require("../models/productVariant.model");
 const User = require("../models/user.model");
+const SessionLog = require("../models/sessionLog.model");
 const orderHelper = require("./order.helper");
+const sessionHelper = require("../helpers/session.helper");
 const { IRAQI_GOVERNORATES } = require("../config/governorates");
 
 // ==================== Dashboard Helper ====================
@@ -454,9 +456,11 @@ class DashboardHelper {
 
         return {
           _id: String(employee._id),
+          employeeId: employee.employeeId ?? null,
           fullName: employee.fullName,
           role: employee.role,
           avatar: employee.avatar?.url || null,
+          presence: sessionHelper.presenceFor(employee._id, employee.lastActivityAt),
           unitsSold: row?.unitsSold ?? 0,
           deliveredOrders: row?.deliveredOrders ?? 0,
           returnedUnits: row?.returnedUnits ?? 0,
@@ -521,7 +525,7 @@ class DashboardHelper {
 
     const [employees, rows] = await Promise.all([
       User.find({ deletedAt: null })
-        .select("fullName role avatar")
+        .select("fullName role avatar employeeId lastActivityAt")
         .lean(),
       Order.aggregate([
         { $match: match },
@@ -555,6 +559,91 @@ class DashboardHelper {
         to: filters.to || null,
         basis: "order_created_at",
         timezone: "Asia/Baghdad",
+      },
+    };
+  };
+
+  // ==================== Employee Session Detail ====================
+  // Management-only (superadmin/manager, same isAdmin gate as
+  // getEmployeePerformance) - the Backend route this is called from
+  // enforces that independently too (defense in depth, same pattern as
+  // getEmployeePerformance's own null-for-non-admin return). All-time
+  // performance figures here are deliberately unfiltered (no date range) -
+  // an ID badge's modal reads like a permanent record, not a snapshot of
+  // whatever date filter happens to be applied on the Overview page right
+  // now.
+
+  buildSessionRow = (session, now = new Date()) => {
+    const ongoing = session.logoutAt === null;
+    const endedAt = ongoing ? now : session.logoutAt;
+    return {
+      loginAt: session.loginAt,
+      logoutAt: session.logoutAt,
+      reason: session.logoutReason,
+      ongoing,
+      durationSeconds: Math.max(
+        0,
+        Math.round((endedAt.getTime() - session.loginAt.getTime()) / 1000),
+      ),
+      activeDurationSeconds: Math.round(session.activeDurationSeconds ?? 0),
+    };
+  };
+
+  getEmployeeSessionDetail = async (viewer, targetUserId) => {
+    if (!orderHelper.isAdmin(viewer)) return null;
+
+    const target = await User.findOne({ _id: targetUserId, deletedAt: null })
+      .select("fullName avatar employeeId lastActivityAt")
+      .lean();
+    if (!target) return null;
+
+    await sessionHelper.lazyExpireOpenSession(targetUserId);
+
+    const [recentSessions, [allTime]] = await Promise.all([
+      SessionLog.find({ user: targetUserId })
+        .sort({ loginAt: -1 })
+        .limit(10)
+        .lean(),
+      Order.aggregate([
+        { $match: { createdBy: target._id } },
+        {
+          $addFields: {
+            orderUnitsSold: { $sum: "$items.deliveredQuantity" },
+            orderUnitsReturned: { $sum: "$items.returnedQuantity" },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            unitsSold: { $sum: "$orderUnitsSold" },
+            returnedUnits: { $sum: "$orderUnitsReturned" },
+            completedOrders: {
+              $sum: { $cond: [{ $eq: ["$status", "Delivered"] }, 1, 0] },
+            },
+          },
+        },
+      ]),
+    ]);
+
+    const now = new Date();
+    const rows = recentSessions.map((session) => this.buildSessionRow(session, now));
+    const lastClosed = recentSessions.find((session) => session.logoutAt !== null) ?? null;
+
+    return {
+      employeeId: target.employeeId ?? null,
+      fullName: target.fullName,
+      avatar: target.avatar?.url || null,
+      presence: sessionHelper.presenceFor(target._id, target.lastActivityAt),
+      lastLogin: recentSessions[0] ? { at: recentSessions[0].loginAt } : null,
+      lastLogout: lastClosed
+        ? { at: lastClosed.logoutAt, reason: lastClosed.logoutReason }
+        : null,
+      currentOrRecentSession: rows[0] ?? null,
+      recentSessions: rows,
+      allTime: {
+        unitsSold: allTime?.unitsSold ?? 0,
+        completedOrders: allTime?.completedOrders ?? 0,
+        returnedUnits: allTime?.returnedUnits ?? 0,
       },
     };
   };

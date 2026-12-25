@@ -2,6 +2,7 @@ import type { PreferredDeliveryTime } from "./deliveryTimes";
 export type Role = "superadmin" | "manager" | "saler" | "follow-up";
 export interface User {
   _id: string;
+  employeeId?: string | null;
   fullName: string;
   email: string;
   phone?: string;
@@ -10,6 +11,9 @@ export interface User {
   isActive: boolean;
   isAccountActivated: boolean;
 }
+// Live presence, derived server-side from Socket.IO connection state plus
+// heartbeat recency - never a stored/stale flag.
+export type Presence = "online" | "idle" | "offline";
 export const statuses = [
   "New",
   "Scheduled",
@@ -629,9 +633,11 @@ export interface GovernorateDistribution {
 // error for it.
 export interface EmployeePerformanceEntry {
   _id: string;
+  employeeId: string | null;
   fullName: string;
   role: Role;
   avatar: string | null;
+  presence: Presence;
   unitsSold: number;
   deliveredOrders: number;
   returnedUnits: number;
@@ -646,6 +652,33 @@ export interface EmployeePerformance {
     to: string | null;
     basis: string;
     timezone: string;
+  };
+}
+// Overview badge modal's session/activity data - management-only
+// (superadmin/manager), fetched on demand per employee when their card's
+// modal opens, never preloaded for the whole roster.
+export type SessionEndReason = "manual" | "superseded" | "expired";
+export interface SessionHistoryEntry {
+  loginAt: string;
+  logoutAt: string | null;
+  reason: SessionEndReason | null;
+  ongoing: boolean;
+  durationSeconds: number;
+  activeDurationSeconds: number;
+}
+export interface EmployeeSessionDetail {
+  employeeId: string | null;
+  fullName: string;
+  avatar: string | null;
+  presence: Presence;
+  lastLogin: { at: string } | null;
+  lastLogout: { at: string; reason: SessionEndReason } | null;
+  currentOrRecentSession: SessionHistoryEntry | null;
+  recentSessions: SessionHistoryEntry[];
+  allTime: {
+    unitsSold: number;
+    completedOrders: number;
+    returnedUnits: number;
   };
 }
 export interface Response<T> {

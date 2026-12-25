@@ -6,7 +6,7 @@ const asyncHandler = require("../utils/asyncHandler");
 
 const authController = require("../controllers/auth.controller");
 const {loginValidation, requestPasswordChangeValidation, verifyPasswordChangeValidation, forgotPasswordValidation, resetPasswordValidation} = require("../validation/auth.validate");
-const {signinLimiter, passwordChangeRequestLimiter, passwordChangeVerifyLimiter,forgotPasswordLimiter, resetPasswordLimiter,refreshTokenLimiter} = require("../middlewares/limiter");
+const {signinLimiter, passwordChangeRequestLimiter, passwordChangeVerifyLimiter,forgotPasswordLimiter, resetPasswordLimiter,refreshTokenLimiter, heartbeatLimiter} = require("../middlewares/limiter");
 
 // ==================== Login ====================
 
@@ -39,5 +39,9 @@ router.post("/reset-password/:token", [resetPasswordLimiter, ...resetPasswordVal
 // ==================== Refresh Access Token ====================
 
 router.post("/refresh-token", [refreshTokenLimiter], asyncHandler(authController.refreshToken));
+
+// ==================== Activity Heartbeat ====================
+
+router.post("/heartbeat", [auth, heartbeatLimiter], asyncHandler(authController.heartbeat));
 
 module.exports = router;

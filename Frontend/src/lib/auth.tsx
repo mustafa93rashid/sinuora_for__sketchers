@@ -8,6 +8,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { api, isPreview } from "./api";
 import { demoUser } from "./demo";
+import { startHeartbeat } from "./heartbeat";
 import type { User } from "./types";
 type Auth = {
   user: User | null;
@@ -44,6 +45,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.addEventListener("session-expired", clear);
     return () => window.removeEventListener("session-expired", clear);
   }, []);
+  // One heartbeat for the whole app, started once a real session exists and
+  // stopped the moment it doesn't - not per-page, so presence stays accurate
+  // no matter which page is open. Preview mode has no real Backend session,
+  // so it never starts one.
+  useEffect(() => {
+    if (!user || isPreview()) return;
+    return startHeartbeat();
+  }, [user?._id]);
   const login = async (email: string, password: string) => {
     sessionStorage.removeItem("sinuora-preview");
     const r = await api<User>("/auth/login", {

@@ -292,9 +292,9 @@ test("buildGovernorateRows ignores a row keyed by a legacy/unmapped governorate 
 // ==================== buildEmployeePerformanceRows ====================
 
 const sampleEmployees = () => [
-  { _id: "e1", fullName: "أحمد علي", role: "saler", avatar: { url: "https://cdn/e1.jpg" } },
-  { _id: "e2", fullName: "بسمة كريم", role: "follow-up", avatar: null },
-  { _id: "e3", fullName: "ثائر حسن", role: "manager", avatar: { url: null } },
+  { _id: "e1", employeeId: "SNR-0001", fullName: "أحمد علي", role: "saler", avatar: { url: "https://cdn/e1.jpg" } },
+  { _id: "e2", employeeId: null, fullName: "بسمة كريم", role: "follow-up", avatar: null },
+  { _id: "e3", employeeId: "SNR-0003", fullName: "ثائر حسن", role: "manager", avatar: { url: null } },
 ];
 
 test("buildEmployeePerformanceRows includes every employee on the roster, zero-sales ones included", () => {
@@ -303,17 +303,33 @@ test("buildEmployeePerformanceRows includes every employee on the roster, zero-s
   ]);
   assert.equal(result.employees.length, 3);
   const e2 = result.employees.find((e) => e._id === "e2");
+  // No Socket.IO server running in this unit-test process, so presence
+  // always derives to "offline" here - that's isUserOnline's own documented
+  // fallback (caught, never throws), not a special case for this test.
   assert.deepEqual(e2, {
     _id: "e2",
+    employeeId: null,
     fullName: "بسمة كريم",
     role: "follow-up",
     avatar: null,
+    presence: "offline",
     unitsSold: 0,
     deliveredOrders: 0,
     returnedUnits: 0,
     percentage: 0,
   });
   assert.equal(result.employees.find((e) => e._id === "e1").returnedUnits, 2);
+});
+
+test("buildEmployeePerformanceRows passes each employee's employeeId through unchanged", () => {
+  const result = dashboardHelper.buildEmployeePerformanceRows(sampleEmployees(), []);
+  assert.equal(result.employees.find((e) => e._id === "e1").employeeId, "SNR-0001");
+  assert.equal(result.employees.find((e) => e._id === "e2").employeeId, null);
+});
+
+test("buildEmployeePerformanceRows derives offline presence when no socket server is running", () => {
+  const result = dashboardHelper.buildEmployeePerformanceRows(sampleEmployees(), []);
+  assert.ok(result.employees.every((e) => e.presence === "offline"));
 });
 
 test("buildEmployeePerformanceRows reads avatar.url and falls back to null when missing", () => {
@@ -364,6 +380,48 @@ test("getEmployeePerformance returns null for a non-admin without touching the d
     null,
   );
   assert.equal(await dashboardHelper.getEmployeePerformance(undefined), null);
+});
+
+// ==================== getEmployeeSessionDetail (admin gate) ====================
+
+test("getEmployeeSessionDetail returns null for a non-admin without touching the database", async () => {
+  assert.equal(
+    await dashboardHelper.getEmployeeSessionDetail({ role: "saler" }, "e1"),
+    null,
+  );
+  assert.equal(
+    await dashboardHelper.getEmployeeSessionDetail({ role: "follow-up" }, "e1"),
+    null,
+  );
+  assert.equal(await dashboardHelper.getEmployeeSessionDetail(undefined, "e1"), null);
+});
+
+// ==================== buildSessionRow ====================
+
+test("buildSessionRow computes duration from loginAt to logoutAt for a closed session", () => {
+  const row = dashboardHelper.buildSessionRow({
+    loginAt: new Date("2026-01-01T08:00:00Z"),
+    logoutAt: new Date("2026-01-01T10:30:00Z"),
+    logoutReason: "manual",
+    activeDurationSeconds: 4200,
+  });
+  assert.equal(row.ongoing, false);
+  assert.equal(row.durationSeconds, 9000);
+  assert.equal(row.activeDurationSeconds, 4200);
+  assert.equal(row.reason, "manual");
+});
+
+test("buildSessionRow computes duration up to 'now' for a still-open session", () => {
+  const now = new Date("2026-01-01T09:00:00Z");
+  const row = dashboardHelper.buildSessionRow({
+    loginAt: new Date("2026-01-01T08:00:00Z"),
+    logoutAt: null,
+    logoutReason: null,
+    activeDurationSeconds: 1800,
+  }, now);
+  assert.equal(row.ongoing, true);
+  assert.equal(row.durationSeconds, 3600);
+  assert.equal(row.reason, null);
 });
 
 // ==================== getBaghdadDate ====================

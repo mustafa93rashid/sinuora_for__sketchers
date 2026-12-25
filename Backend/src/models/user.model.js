@@ -8,6 +8,20 @@ const userSchema = new mongoose.Schema(
 
     tokenVersion: { type: Number, default: 0, min: 0 },
     deletedAt: { type: Date, default: null, index: true },
+
+    // Permanent, human-readable ID badge number (e.g. "SNR-0001"), assigned
+    // once at creation via the Counter model - never reassigned or reused.
+    // No `default` on purpose: a sparse unique index only excludes documents
+    // where the field is genuinely absent, not ones storing an explicit
+    // `null` - a `default: null` would make Mongoose write that `null` on
+    // every insert and collide the very first time two users lacked an ID.
+    employeeId: { type: String, unique: true, sparse: true },
+
+    // Denormalized copy of the open SessionLog's last heartbeat, kept here
+    // so the roster-wide badge grid can compute presence for every employee
+    // in the same query that already fetches the User list, instead of
+    // joining SessionLog per employee.
+    lastActivityAt: { type: Date, default: null },
     passwordChangeAttempts: { type: Number, default: 0, select: false },
     emailChangeAttempts: { type: Number, default: 0, select: false },
     fullName: {

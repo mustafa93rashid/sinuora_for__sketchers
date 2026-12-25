@@ -199,20 +199,22 @@ no new realtime infrastructure needed.
 
 ### 5.1 Extend `GET /dashboard/employee-performance` (existing route, unchanged roles/permissions)
 
-Per-employee items gain three fields, computed alongside the existing
-roster query (no extra round trip):
+Per-employee items gain two fields, computed alongside the existing roster
+query (no extra round trip):
 
 ```ts
 employeeId: string;
 presence: "online" | "idle" | "offline";
-allTime: { unitsSold: number; completedOrders: number };
 ```
 
 The existing filtered fields (`unitsSold`, `deliveredOrders`,
 `returnedUnits`, `percentage`) are untouched and remain synced to the
-Overview page's global date range exactly as today — `allTime` is computed
-via one additional unfiltered `Order` aggregation grouped by `createdBy`,
-same shape as the existing filtered one.
+Overview page's global date range exactly as today — **refined after initial
+approval**: the badge card itself displays these filtered figures, not an
+all-time number, so the single "أداء الموظفين" section never shows two
+different numbers for the same metric in two places. All-time totals live
+only in the modal (§5.2), which is already management-only - this keeps the
+Overview page to one employee-cards section with no duplicate grid.
 
 ### 5.2 New `GET /dashboard/employee-sessions/:userId`
 
@@ -244,8 +246,14 @@ when a badge's modal opens — never preloaded for the whole roster.
     activeDurationSeconds: number;
     ongoing: boolean;
   }>;
+  allTime: { unitsSold: number; completedOrders: number; returnedUnits: number };
 }
 ```
+
+`allTime` is computed via one additional unfiltered `Order` aggregation
+grouped by `createdBy` for this one employee, same shape as the existing
+filtered aggregation in §5.1 - this is where the all-time figures moved to
+after the post-approval refinement above.
 
 Before building the response, this endpoint performs the lazy-expiry check
 (§2.1) on that employee's open session, if any.
@@ -277,8 +285,8 @@ Vertical physical-ID-badge layout, reusing the brand's teal (`--primary:
 │   ● Online           │  presence dot + label (green/amber/grey)
 │                     │
 │  ───────────────────  │
-│  Units sold   Orders  │  two stat columns, all-time figures
-│    1,284       312    │
+│  Units sold   Orders  │  two stat columns, synced to the Overview
+│    1,284       312    │  page's global date filter (not all-time)
 └───────────────────┘
 ```
 
@@ -289,7 +297,7 @@ Vertical physical-ID-badge layout, reusing the brand's teal (`--primary:
 - Presence dot: green (`online`), amber (`idle`), grey (`offline`) — small
   pulsing animation only on `online`.
 - Top performer keeps the existing gold trophy ribbon treatment.
-- Zero-sales employees render identically (all-time figures just read 0) —
+- Zero-sales employees render identically (filtered figures just read 0) —
   same "full roster, nobody excluded" guarantee the current grid already
   has.
 - Whole card is a `<button>` (not a `Link`) — opens the modal, doesn't
@@ -300,15 +308,18 @@ Vertical physical-ID-badge layout, reusing the brand's teal (`--primary:
 ### 6.2 Activity modal
 
 Built on the existing `Modal` component (`components/ui.tsx`, Radix
-`Dialog`). Admin-only — if the signed-in user isn't `superadmin`/`manager`,
-the card is still clickable (performance info already visible to all 4
-roles today) but the modal simply omits the session section entirely rather
-than erroring, same defensive pattern `Overview.tsx` already uses elsewhere
-for admin-only data.
+`Dialog`). The whole "أداء الموظفين" section (cards and modal both) is
+already wrapped in `admin(user?.role)` in `Overview.tsx`, same gate as
+before this feature — so in practice only `superadmin`/`manager` ever
+reach the modal at all. `/dashboard/employee-sessions/:userId` enforces
+that independently at the route level regardless (§5.2, §7).
 
 Content:
 - Header: photo + full name + role + employee ID.
 - Presence: live dot + label, same visual language as the card.
+- All-time performance: units sold, completed orders, returned units
+  (`allTime`, §5.2) — the figures the badge card itself no longer shows
+  after the post-approval refinement (§5.1).
 - Last login (Baghdad time).
 - Last logout (Baghdad time) — or "لم يسجّل خروجًا بعد" if none exists yet.
 - Current/most recent session: duration (wall clock) *and* active working
@@ -331,8 +342,8 @@ while Overview is open.
 
 | Data | Who sees it |
 |---|---|
-| Badge card (name, role, employee ID, presence, all-time units/orders) | Whoever already sees the Employee Performance section today — admins (`superadmin`/`manager`) per `admin()`/`isAdmin()`, same gate as now |
-| Session history / activity modal contents | `superadmin` and `manager` only, enforced at the route level on `/dashboard/employee-sessions/:userId` |
+| Badge card (name, role, employee ID, presence, filtered units/orders) | Whoever already sees the Employee Performance section today — admins (`superadmin`/`manager`) per `admin()`/`isAdmin()`, same gate as now |
+| All-time stats / session history / activity modal contents | `superadmin` and `manager` only, enforced at the route level on `/dashboard/employee-sessions/:userId` |
 | Heartbeat | Any authenticated user — it only ever writes to their own open session |
 
 No change to the existing authentication system (JWT access/refresh
@@ -352,8 +363,7 @@ only adds read/write surface on top of it.
   - Lazy-expiry closing math (`lastActivityAt + TTL`).
   - Presence derivation (online/idle/offline) given socket + heartbeat
     inputs.
-  - `employee-performance` all-time aggregation alongside the existing
-    filtered one.
+  - `employee-sessions` all-time aggregation and session-row duration math.
   - Role gating on `/dashboard/employee-sessions/:userId` (403 for
     `saler`/`follow-up`).
 - **Frontend** (`vitest run`):
@@ -366,3 +376,24 @@ only adds read/write surface on top of it.
 - Existing full backend + frontend suites must stay green — nothing here
   touches unrelated routes, so no regressions expected, but both run before
   this is considered done.
+
+---
+
+## 9. Found and fixed during live verification
+
+Two real bugs surfaced only once the feature ran against a live isolated
+stack (scratch mongod + Backend + Frontend, never the real Atlas cluster)
+and are now covered by regression tests:
+
+- **`employeeId`'s sparse unique index collided on the second user without
+  one.** The schema had `default: null`, so Mongoose wrote an explicit
+  `null` on every insert — a sparse index only excludes a genuinely *absent*
+  field, not one holding `null`, so two such users collided on
+  `employeeId: null`. Fixed by dropping the `default` entirely
+  (`user.model.js`).
+- **The heartbeat's pipeline update (`SessionLog.updateOne(filter, [stage])`)
+  threw "Cannot pass an array to query updates unless the `updatePipeline`
+  option is set"** under this project's Mongoose 9.x. Fixed by passing
+  `{ updatePipeline: true }` as the third argument (`session.helper.js`);
+  covered by a new regression test asserting that option reaches the
+  driver call.

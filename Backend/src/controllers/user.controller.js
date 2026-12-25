@@ -1,6 +1,6 @@
 const { changeUser } = require("../helpers/userAdmin.helper");
 const { getDashboardUrl } = require("../config/frontend");
-const { versionFilter, disconnectUser, sensitiveUnset } = require("../helpers/session.helper");
+const { versionFilter, disconnectUser, sensitiveUnset, nextEmployeeId } = require("../helpers/session.helper");
 const cookiesService = require("../utils/cookiesService");
 const fail = (message, statusCode = 400) => { throw Object.assign(new Error(message), { statusCode }); };
 const { escapeRegex } = require("../helpers/search.helper");
@@ -248,6 +248,7 @@ class UserController {
       fullName,
       email: normalizedEmail,
       role,
+      employeeId: await nextEmployeeId(),
       password: hashedTemporaryPassword,
       isActive: false,
       isAccountActivated: false,

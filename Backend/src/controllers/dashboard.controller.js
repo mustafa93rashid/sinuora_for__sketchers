@@ -65,6 +65,21 @@ class DashboardController {
     });
   };
 
+  // ==================== Get Employee Session Detail ====================
+
+  getEmployeeSessionDetail = async (req, res) => {
+    const data = await dashboardHelper.getEmployeeSessionDetail(
+      req.user,
+      req.params.userId,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "تم جلب نشاط الموظف بنجاح",
+      data,
+    });
+  };
+
 }
 
 // ==================== Export Controller ====================

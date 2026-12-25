@@ -8,7 +8,7 @@ const { createGeneralApiLimiter } = require("../middlewares/limiter");
 const asyncHandler = require("../utils/asyncHandler");
 
 const dashboardController = require("../controllers/dashboard.controller");
-const { dashboardOverviewValidation, salesChartsValidation } = require("../validation/dashboard.validation");
+const { dashboardOverviewValidation, salesChartsValidation, employeeSessionsValidation } = require("../validation/dashboard.validation");
 
 router.use(auth);
 router.use(createGeneralApiLimiter());
@@ -33,6 +33,14 @@ router.get("/governorate-distribution", [role(["superadmin", "manager", "saler",
 // non-admin, same pattern as getOverview's own inventory/low-stock figures.
 
 router.get("/employee-performance", [role(["superadmin", "manager", "saler", "follow-up"])], dashboardOverviewValidation, asyncHandler(dashboardController.getEmployeePerformance));
+
+// ==================== Employee Session Detail ====================
+// Management-only (superadmin/manager) - session history and activity
+// details are more sensitive than the aggregate performance numbers above,
+// so this route is restricted at the route level, not just redacted in
+// the helper.
+
+router.get("/employee-sessions/:userId", [role(["superadmin", "manager"])], employeeSessionsValidation, asyncHandler(dashboardController.getEmployeeSessionDetail));
 
 // ==================== Export Router ====================
 

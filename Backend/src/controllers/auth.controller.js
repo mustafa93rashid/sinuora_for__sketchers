@@ -5,11 +5,14 @@ const cookies = require("../utils/cookiesService");
 const codes = require("../utils/verificationCodeService");
 const email = require("../services/email.service");
 const { getFrontendUrl } = require("../config/frontend");
-const { hashToken, versionFilter, tokensFor, disconnectUser, sensitiveUnset } = require("../helpers/session.helper");
+const {
+  hashToken, versionFilter, tokensFor, disconnectUser, sensitiveUnset,
+  openSession, closeOpenSession, recordHeartbeat,
+} = require("../helpers/session.helper");
 const loginAnomaly = require("../helpers/loginAnomaly.helper");
 const fail = (message, statusCode = 400) => { throw Object.assign(new Error(message), { statusCode }); };
 const active = { isActive: true, isAccountActivated: true, deletedAt: null };
-const publicFields = "_id fullName email phone role avatar isAccountActivated isActive lastLoginAt createdBy createdAt updatedAt";
+const publicFields = "_id fullName email phone role avatar employeeId isAccountActivated isActive lastLoginAt createdBy createdAt updatedAt";
 
 class AuthController {
   login = async (req, res) => {
@@ -35,6 +38,12 @@ class AuthController {
     );
     if (!user) fail("تغيّر الحساب؛ يرجى تسجيل الدخول مرة أخرى", 409);
     disconnectUser(user._id);
+    // A new login always invalidates whatever session existed before (the
+    // single-session-per-user policy above) - record that as a real
+    // "superseded" session-history entry instead of leaving it open forever.
+    const loginAt = new Date();
+    await closeOpenSession(user._id, "superseded", loginAt);
+    await openSession(user._id, loginAt);
     const tokens = tokensFor(user);
     const saved = await User.updateOne(
       { _id: user._id, tokenVersion: user.tokenVersion, ...active },
@@ -50,9 +59,21 @@ class AuthController {
     await User.updateOne({ _id: req.user._id, ...versionFilter(req.user.tokenVersion ?? 0) }, {
       $inc: { tokenVersion: 1 }, $unset: { refreshToken: 1 },
     });
+    await closeOpenSession(req.user._id, "manual");
     disconnectUser(req.user._id);
     cookies.clearTokens(res);
     return res.json({ success: true, message: "تم تسجيل الخروج بنجاح" });
+  };
+
+  // ==================== Activity Heartbeat ====================
+  // Lightweight, authenticated-only signal that the caller is genuinely
+  // active right now - the Frontend only sends this when the tab is
+  // visible AND the user actually interacted within the last interval, so
+  // this is real activity, never a synthetic tick.
+
+  heartbeat = async (req, res) => {
+    await recordHeartbeat(req.user._id);
+    return res.json({ success: true, message: "تم تسجيل النشاط" });
   };
 
   getCurrentUser = async (req, res) => {
@@ -92,6 +113,7 @@ class AuthController {
       passwordChangeCode: user.passwordChangeCode, passwordChangeCodeExpires: { $gt: new Date() },
     }, { $set: { password }, $inc: { tokenVersion: 1 }, $unset: sensitiveUnset });
     if (!result.matchedCount) fail("تم استخدام رمز التحقق مسبقًا أو انتهت صلاحيته", 409);
+    await closeOpenSession(user._id, "manual");
     disconnectUser(user._id);
     cookies.clearTokens(res);
     return res.json({ success: true, message: "تم تغيير كلمة المرور. يرجى تسجيل الدخول مرة أخرى." });
@@ -126,6 +148,7 @@ class AuthController {
       ...versionFilter(user.tokenVersion ?? 0),
     }, { $set: { password }, $inc: { tokenVersion: 1 }, $unset: sensitiveUnset });
     if (!result.matchedCount) fail("تم استخدام رمز إعادة تعيين كلمة المرور مسبقًا أو انتهت صلاحيته", 409);
+    await closeOpenSession(user._id, "manual");
     disconnectUser(user._id);
     cookies.clearTokens(res);
     return res.json({ success: true, message: "تمت إعادة تعيين كلمة المرور. يرجى تسجيل الدخول مرة أخرى." });
