@@ -3,7 +3,7 @@ import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -28,6 +28,7 @@ import {
 } from "../lib/utils";
 import { IRAQI_GOVERNORATES, sortedGovernorates } from "../lib/governorates";
 import { PREFERRED_DELIVERY_TIMES } from "../lib/deliveryTimes";
+import { applyCustomerPrefill, type PrefillableCustomer } from "../lib/customerPrefill";
 import type {
   Order,
   Product,
@@ -37,12 +38,14 @@ import type {
   ShippingMapping,
   AlwaseetRegion,
   AlwaseetPackageSize,
+  CustomerProfile,
 } from "../lib/types";
 import {
   Button,
   PageTitle,
   ErrorBox,
   Loading,
+  Badge,
   PANEL_PADDED_CLASS,
 } from "../components/ui";
 const integer = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -149,6 +152,7 @@ type ItemDetail = {
 export default function OrderForm() {
   const { id } = useParams(),
     navigate = useNavigate(),
+    location = useLocation(),
     cache = useQueryClient(),
     { user } = useAuth();
   const [search, setSearch] = useState(""),
@@ -198,6 +202,38 @@ export default function OrderForm() {
     name: "items",
   });
   const values = form.watch();
+  // ==================== Customer CRM: Profile Handoff Prefill ====================
+  // Silent/immediate - navigating here from a customer's own profile page
+  // ("طلب جديد") is already an explicit, unambiguous statement of intent,
+  // unlike the phone-lookup "offer" below. Only ever runs once, and only
+  // when creating a fresh order (never while editing an existing one).
+  useEffect(() => {
+    const prefill = (location.state as { prefillCustomer?: PrefillableCustomer } | null)
+      ?.prefillCustomer;
+    if (!id && prefill) applyCustomerPrefill(form.setValue, prefill);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // ==================== Customer CRM: Phone-Triggered Lookup ====================
+  // Only offers - never auto-applies - matching the original request's own
+  // wording ("offer to populate," not "populate"). Disabled while editing
+  // an existing order (its customer is already fixed data, not a lookup
+  // target) and until the phone is a complete, valid local number (never
+  // fires mid-typing).
+  const [debouncedPhone, setDebouncedPhone] = useState("");
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedPhone(values.customer?.phone ?? ""), 400);
+    return () => clearTimeout(handle);
+  }, [values.customer?.phone]);
+  const phoneLookupEnabled = !id && MOBILE_PATTERN.test(debouncedPhone);
+  const customerLookup = useQuery({
+    queryKey: ["customers", "search", debouncedPhone],
+    queryFn: () =>
+      api<{ customer: CustomerProfile | null }>(
+        `/customers/search${query({ phone: debouncedPhone })}`,
+      ),
+    enabled: phoneLookupEnabled,
+  });
+  const foundCustomer = phoneLookupEnabled ? customerLookup.data?.data.customer : null;
   const existing = useQuery({
     queryKey: ["order", id],
     queryFn: () => api<{ order: Order }>(`/orders/${id}`),
@@ -719,6 +755,41 @@ export default function OrderForm() {
                   </select>
                 </label>
               </div>
+              {/* ==================== Customer CRM: Found-Customer Summary ==================== */}
+              {/* Purely additive - never disables, hides, or reorders any
+                  existing field. Absent entirely when no customer matches,
+                  so the form behaves exactly as it did before this feature
+                  (section 9: "do not interrupt or complicate the existing
+                  order workflow"). */}
+              {foundCustomer && (
+                <div
+                  className={
+                    "mt-[18px] flex items-center justify-between gap-[14px] flex-wrap bg-[#f3faf9] [border:1px_solid_#bcdbd6] rounded-[10px] [padding:14px_17px]"
+                  }
+                >
+                  <div className={"flex items-center gap-[12px] flex-wrap min-w-0"}>
+                    <div className={"min-w-0"}>
+                      <strong className={"block text-[12px]"} dir="auto">
+                        {foundCustomer.name || "عميل بلا اسم"}
+                        {foundCustomer.username && ` · @${foundCustomer.username}`}
+                      </strong>
+                      <small className={"block text-[10px] text-[#637a7d] mt-[3px]"}>
+                        {foundCustomer.netUnits} وحدة مشتراة · {foundCustomer.totalOrders} طلب
+                        {foundCustomer.merchandiseAmount !== undefined &&
+                          ` · ${money(foundCustomer.merchandiseAmount)}`}
+                      </small>
+                    </div>
+                    <Badge>{foundCustomer.loyaltyTier}</Badge>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => applyCustomerPrefill(form.setValue, foundCustomer)}
+                  >
+                    استخدام البيانات المحفوظة
+                  </Button>
+                </div>
+              )}
             </section>
             <section className={PANEL_PADDED_CLASS}>
               <h2>
