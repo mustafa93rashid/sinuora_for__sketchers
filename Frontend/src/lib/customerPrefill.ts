@@ -13,6 +13,31 @@ export interface PrefillableCustomer {
   governorate: string | null;
   city: string | null;
   nearestLandmark: string | null;
+  // Official Al-Waseet city/region ids, when the customer has them stored
+  // (see customer.model.js) - used only to OFFER a region auto-selection,
+  // never to set a governorate/city text field directly.
+  alwaseetCityId?: string | null;
+  alwaseetRegionId?: string | null;
+}
+
+// A region id is only ever worth attempting to auto-select alongside its
+// matching city id - returns null when either is missing, so callers never
+// try to select "some region" without knowing which city list to check it
+// against. This does NOT validate the id by itself - OrderForm.tsx still
+// has to confirm it's actually present in the live, current Al-Waseet
+// region list for that city before calling setRegionId (see the
+// "Customer CRM: Phone-Triggered Lookup"/"Profile Handoff Prefill"
+// effects) - this only decides whether there's anything worth checking.
+export interface DesiredRegionSelection {
+  cityId: string;
+  regionId: string;
+}
+
+export function getDesiredRegionSelection(
+  customer: Pick<PrefillableCustomer, "alwaseetCityId" | "alwaseetRegionId">,
+): DesiredRegionSelection | null {
+  if (!customer.alwaseetCityId || !customer.alwaseetRegionId) return null;
+  return { cityId: customer.alwaseetCityId, regionId: customer.alwaseetRegionId };
 }
 
 // Narrowed to exactly the field paths this function writes, rather than a

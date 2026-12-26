@@ -28,7 +28,12 @@ import {
 } from "../lib/utils";
 import { IRAQI_GOVERNORATES, sortedGovernorates } from "../lib/governorates";
 import { PREFERRED_DELIVERY_TIMES } from "../lib/deliveryTimes";
-import { applyCustomerPrefill, type PrefillableCustomer } from "../lib/customerPrefill";
+import {
+  applyCustomerPrefill,
+  getDesiredRegionSelection,
+  type PrefillableCustomer,
+  type DesiredRegionSelection,
+} from "../lib/customerPrefill";
 import type {
   Order,
   Product,
@@ -202,6 +207,14 @@ export default function OrderForm() {
     name: "items",
   });
   const values = form.watch();
+  // ==================== Customer CRM: Al-Waseet Region Auto-Selection ====================
+  // Holds a customer's desired {cityId, regionId} (from either prefill
+  // trigger below) until the live region list for that city has loaded,
+  // then applies it - but only if it's still actually present in that
+  // live list (see the effect further below, after `regions` exists).
+  // Never guessed: resolveShippingSelection independently re-validates
+  // this server-side at submit time regardless.
+  const desiredRegionRef = useRef<DesiredRegionSelection | null>(null);
   // ==================== Customer CRM: Profile Handoff Prefill ====================
   // Silent/immediate - navigating here from a customer's own profile page
   // ("طلب جديد") is already an explicit, unambiguous statement of intent,
@@ -210,7 +223,10 @@ export default function OrderForm() {
   useEffect(() => {
     const prefill = (location.state as { prefillCustomer?: PrefillableCustomer } | null)
       ?.prefillCustomer;
-    if (!id && prefill) applyCustomerPrefill(form.setValue, prefill);
+    if (!id && prefill) {
+      applyCustomerPrefill(form.setValue, prefill);
+      desiredRegionRef.current = getDesiredRegionSelection(prefill);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // ==================== Customer CRM: Phone-Triggered Lookup ====================
@@ -318,6 +334,19 @@ export default function OrderForm() {
       ),
     enabled: supported && !!mapping?.cityId,
   });
+  // ==================== Customer CRM: Apply Desired Region ====================
+  // Waits for the live region list for the matching city to actually load,
+  // then applies the desired region ONLY if it's still present in that
+  // list - exactly the same check the Backend's resolveShippingSelection
+  // performs before ever saving a region id. Consumed (cleared) either way
+  // once checked, so it's never retried against a later, unrelated list.
+  useEffect(() => {
+    const desired = desiredRegionRef.current;
+    if (!desired || mapping?.cityId !== desired.cityId || !regions.data) return;
+    const match = regions.data.data.regions.find((r) => r.id === desired.regionId);
+    if (match) setRegionId(match.id);
+    desiredRegionRef.current = null;
+  }, [regions.data, mapping?.cityId]);
   const packageSizes = useQuery({
     queryKey: ["alwaseet", "package-sizes"],
     queryFn: () => api<{ packageSizes: AlwaseetPackageSize[] }>("/alwaseet/package-sizes"),
@@ -537,6 +566,10 @@ export default function OrderForm() {
               const value = e.target.value;
               setRegionId(value);
               setShippingError(null);
+              // A manual pick always wins - never let the desired-region
+              // effect above silently overwrite it once its (possibly
+              // still in-flight) region list resolves.
+              desiredRegionRef.current = null;
               const label = regions.data?.data.regions.find(
                 (r) => r.id === value,
               )?.region_name;
@@ -784,7 +817,10 @@ export default function OrderForm() {
                   <Button
                     type="button"
                     variant="secondary"
-                    onClick={() => applyCustomerPrefill(form.setValue, foundCustomer)}
+                    onClick={() => {
+                      applyCustomerPrefill(form.setValue, foundCustomer);
+                      desiredRegionRef.current = getDesiredRegionSelection(foundCustomer);
+                    }}
                   >
                     استخدام البيانات المحفوظة
                   </Button>

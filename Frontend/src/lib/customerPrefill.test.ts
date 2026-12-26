@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyCustomerPrefill, type PrefillableCustomer } from "./customerPrefill";
+import { applyCustomerPrefill, getDesiredRegionSelection, type PrefillableCustomer } from "./customerPrefill";
 
 const customer = (overrides: Partial<PrefillableCustomer> = {}): PrefillableCustomer => ({
   name: "Ali",
@@ -44,5 +44,24 @@ describe("applyCustomerPrefill", () => {
     applyCustomerPrefill(setValue, customer());
     const touchedFields = setValue.mock.calls.map((call) => call[0]);
     expect(touchedFields.every((field) => field.startsWith("customer."))).toBe(true);
+  });
+});
+
+describe("getDesiredRegionSelection", () => {
+  it("returns the city/region id pair when both are present", () => {
+    expect(getDesiredRegionSelection({ alwaseetCityId: "2", alwaseetRegionId: "3146" })).toEqual({
+      cityId: "2",
+      regionId: "3146",
+    });
+  });
+
+  it("returns null when either id is missing or null", () => {
+    expect(getDesiredRegionSelection({ alwaseetCityId: null, alwaseetRegionId: "3146" })).toBeNull();
+    expect(getDesiredRegionSelection({ alwaseetCityId: "2", alwaseetRegionId: null })).toBeNull();
+    expect(getDesiredRegionSelection({ alwaseetCityId: null, alwaseetRegionId: null })).toBeNull();
+  });
+
+  it("returns null when both ids are undefined (customer shape predates this field)", () => {
+    expect(getDesiredRegionSelection({})).toBeNull();
   });
 });

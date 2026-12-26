@@ -705,6 +705,15 @@ export interface CustomerProfile {
   nearestLandmark: string | null;
   notes: string;
   createdAt: string;
+  // Official Al-Waseet identifiers, distinct from the plain governorate/
+  // city labels above - always kept in sync with the most recently
+  // resolved shipping selection (never a guess). null for a customer whose
+  // governorate has no Al-Waseet mapping, or whose shipping has never
+  // been resolved yet.
+  alwaseetCityId: string | null;
+  alwaseetCityName: string | null;
+  alwaseetRegionId: string | null;
+  alwaseetRegionName: string | null;
   totalOrders: number;
   completedOrders: number;
   cancelledOrders: number;

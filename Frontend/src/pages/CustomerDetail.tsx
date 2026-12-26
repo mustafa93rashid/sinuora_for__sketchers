@@ -175,6 +175,8 @@ export function CustomerDetail() {
                           governorate: customer.governorate,
                           city: customer.city,
                           nearestLandmark: customer.nearestLandmark,
+                          alwaseetCityId: customer.alwaseetCityId,
+                          alwaseetRegionId: customer.alwaseetRegionId,
                         },
                       },
                     })
