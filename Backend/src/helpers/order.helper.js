@@ -14,6 +14,7 @@ const ProductVariant = require("../models/productVariant.model");
 const inventoryHelper = require("./inventory.helper");
 const incomingInventory = require("./incomingInventory.helper");
 const customerHelper = require("./customer.helper");
+const { normalizeIraqiPhone } = require("./customerPhone.helper");
 const IncomingBatch = require("../models/incomingBatch.model");
 const runTransaction = require("./transaction.helper");
 const { resolveDateRange } = require("./dateRange.helper");
@@ -523,10 +524,14 @@ class OrderHelper {
       this.fail("المدينة مطلوبة");
     }
 
+    // By the time this runs, orderInput.helper.js's `mobile()` has already
+    // normalized this to the canonical +9647XXXXXXXXX form - this is a
+    // sanity re-check via the same centralized helper, not a second
+    // independent regex that could drift out of sync with it.
     const phone = customer?.phone?.trim() || "";
 
-    if (!phone || !/^07[0-9]{9}$/.test(phone)) {
-      this.fail("رقم الموبايل الأساسي مطلوب ويجب أن يكون رقمًا عراقيًا صالحًا من 11 رقمًا");
+    if (!phone || !normalizeIraqiPhone(phone).valid) {
+      this.fail("رقم الموبايل الأساسي مطلوب ويجب أن يكون رقمًا عراقيًا صالحًا بصيغة +9647XXXXXXXXX");
     }
 
     const secondaryPhone = customer?.secondaryPhone?.trim() || "";

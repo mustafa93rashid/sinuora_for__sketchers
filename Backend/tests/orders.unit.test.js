@@ -17,15 +17,20 @@ test("Reject unknown fields, malformed customers and unsafe prices", () => {
   assert.throws(() => input.order({ ...body(), items: [{ variant: id, quantity: 1, unitPrice: 0.1 }] }));
 });
 
-test("Customer name is optional but primary mobile is required and format-checked", () => {
+test("Customer name is optional but primary mobile is required, format-checked, and normalized to +964 international", () => {
   const validBase = () => ({ governorate: "بغداد", city: "الكرخ", nearestLandmark: "معلم قريب", phone: "07701234567" });
   const items = [{ variant: id, quantity: 1, unitPrice: 1 }];
 
   const result = input.order({ customer: validBase(), items });
   assert.equal(result.customer.name, "");
-  assert.equal(result.customer.phone, "07701234567");
+  assert.equal(result.customer.phone, "+9647701234567");
 
-  for (const phone of ["", "123", "0770123456", "077012345678", "08701234567", "0770123456a"]) {
+  // All 4 accepted input shapes converge on the same canonical output.
+  for (const phone of ["07701234567", "+9647701234567", "9647701234567", "009647701234567"]) {
+    assert.equal(input.order({ customer: { ...validBase(), phone }, items }).customer.phone, "+9647701234567");
+  }
+
+  for (const phone of ["", "123", "0770123456", "077012345678", "08701234567", "0770123456a", "+9647", "07"]) {
     assert.throws(() => input.order({ customer: { ...validBase(), phone }, items }), { statusCode: 400 });
   }
 });
@@ -40,15 +45,21 @@ test("City is required alongside governorate and nearestLandmark", () => {
   }
 });
 
-test("Secondary mobile is optional, format-checked when present, rejects a duplicate of the primary, and treats a bare 07 prefix as empty", () => {
+test("Secondary mobile is optional, format-checked when present, rejects a duplicate of the primary (even across formats), and treats a bare prefix as empty", () => {
   const validBase = () => ({ governorate: "بغداد", city: "الكرخ", nearestLandmark: "معلم قريب", phone: "07701234567" });
   const items = [{ variant: id, quantity: 1, unitPrice: 1 }];
   const withSecondary = (secondaryPhone) => input.order({ customer: { ...validBase(), secondaryPhone }, items });
 
+  // Bare leftover prefix (nothing typed beyond it) means "not filled in" -
+  // both the current Frontend default (+9647) and the legacy one (07).
   assert.equal(withSecondary("07").customer.secondaryPhone, "");
+  assert.equal(withSecondary("+9647").customer.secondaryPhone, "");
   assert.equal(withSecondary(undefined).customer.secondaryPhone, "");
-  assert.equal(withSecondary("07709876543").customer.secondaryPhone, "07709876543");
+  assert.equal(withSecondary("07709876543").customer.secondaryPhone, "+9647709876543");
   assert.throws(() => withSecondary("07701234567"), { statusCode: 400 });
+  // Same real-world number as the primary, just typed in the OTHER
+  // accepted format - still a duplicate once both are normalized.
+  assert.throws(() => withSecondary("+9647701234567"), { statusCode: 400 });
   assert.throws(() => withSecondary("12345"), { statusCode: 400 });
 });
 
@@ -86,6 +97,9 @@ test("validateCustomer requires a valid primary mobile, governorate and city, le
   assert.throws(() => helper.validateCustomer({ governorate: "بغداد", city: "y", nearestLandmark: "x", phone: "07701234567", secondaryPhone: "07701234567" }), { statusCode: 400 });
   assert.doesNotThrow(() => helper.validateCustomer({ governorate: "بغداد", city: "y", nearestLandmark: "x", phone: "07701234567", secondaryPhone: "07709876543" }));
   assert.doesNotThrow(() => helper.validateCustomer({ governorate: "بغداد", city: "y", nearestLandmark: "x", phone: "07701234567" }));
+  // By the time validateCustomer runs in real usage, orderInput.helper.js
+  // has already normalized phone to +964 international - must accept it.
+  assert.doesNotThrow(() => helper.validateCustomer({ governorate: "بغداد", city: "y", nearestLandmark: "x", phone: "+9647701234567" }));
 });
 
 test("Full sales-team collaboration: a saler's order scope is unrestricted like admin's, but they still can't prepare/ship/dispatch", async () => {

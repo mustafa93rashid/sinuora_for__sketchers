@@ -1,6 +1,7 @@
 // ==================== Order Input Validation ====================
 
 const { IRAQI_GOVERNORATES } = require("../config/governorates");
+const { normalizeIraqiPhone } = require("./customerPhone.helper");
 const PREFERRED_DELIVERY_TIMES = ["unspecified", "morning", "noon", "afternoon", "evening"];
 const fail = (message, statusCode = 400) => { throw Object.assign(new Error(message), { statusCode }); };
 const object = (value, keys) => {
@@ -24,14 +25,19 @@ const governorate = (value) => {
   if (typeof value !== "string" || !IRAQI_GOVERNORATES.includes(value.trim())) fail("يجب اختيار محافظة صالحة من القائمة");
   return value.trim();
 };
+// Delegates to the one centralized normalizer (customerPhone.helper.js) -
+// accepts local 07XXXXXXXXX, +964/964 international, and 00964 forms, and
+// always RETURNS the canonical international +9647XXXXXXXXX form, which
+// is what gets stored on the order's customer snapshot.
 const mobile = (value, required = false) => {
   const trimmed = typeof value === "string" ? value.trim() : "";
   if (!trimmed) {
     if (required) fail("رقم الموبايل مطلوب");
     return "";
   }
-  if (!/^07[0-9]{9}$/.test(trimmed)) fail("رقم الموبايل غير صالح، يجب أن يتكون من 11 رقمًا ويبدأ بـ 07");
-  return trimmed;
+  const { normalized, valid } = normalizeIraqiPhone(trimmed);
+  if (!valid) fail("رقم الموبايل غير صالح، يجب أن يكون رقمًا عراقيًا صالحًا بصيغة +9647XXXXXXXXX أو 07XXXXXXXXX");
+  return normalized;
 };
 const deliveryTime = (value) => {
   if (value === undefined) return "unspecified";
@@ -82,7 +88,12 @@ const order = (value, partial = false) => {
     result.customer.governorate = governorate(value.customer.governorate);
     result.customer.phone = mobile(value.customer.phone, true);
     const secondaryRaw = typeof value.customer.secondaryPhone === "string" ? value.customer.secondaryPhone.trim() : "";
-    result.customer.secondaryPhone = mobile(secondaryRaw === "07" ? "" : secondaryRaw, false);
+    // A bare leftover prefix (nothing typed beyond the Frontend's default)
+    // means "not filled in", not "invalid" - "+9647" is the current
+    // default; "07" is also tolerated in case an old cached bundle is
+    // still in use right after this format change deploys.
+    const BARE_PREFIXES = ["07", "+9647"];
+    result.customer.secondaryPhone = mobile(BARE_PREFIXES.includes(secondaryRaw) ? "" : secondaryRaw, false);
     if (result.customer.secondaryPhone && result.customer.secondaryPhone === result.customer.phone) fail("رقم الموبايل الثاني يجب أن يختلف عن الأول");
   }
   if (!partial || value.items !== undefined) result.items = items(value.items);

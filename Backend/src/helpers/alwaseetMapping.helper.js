@@ -5,6 +5,7 @@
 // that's already in memory.
 
 const { mapGovernorateToCity } = require("../config/alwaseetCityMap");
+const { normalizeIraqiPhone } = require("./customerPhone.helper");
 
 // Verified (Phase 2 live check): package sizes are a fixed 4-value lookup
 // (1=عادي, 2=متوسط, 3=كبير, 4=كبير جدا). Sinuora has no per-product
@@ -20,14 +21,15 @@ const DEFAULT_PACKAGE_SIZE_ID =
 const DEFAULT_TYPE_NAME = process.env.ALWASEET_DEFAULT_TYPE_NAME || "أحذية";
 
 // Confirmed by the real Al-Waseet collection: client_mobile/client_mobile2
-// must be "+964XXXXXXXXX" (10 digits after the country code), not Sinuora's
-// stored local "07XXXXXXXXX" (11 digits). Returns null for anything that
-// isn't already a valid Iraqi local mobile - never guesses a fixup.
-const normalizeMobileForAlwaseet = (phone) => {
-  const trimmed = typeof phone === "string" ? phone.trim() : "";
-  if (!/^07[0-9]{9}$/.test(trimmed)) return null;
-  return `+964${trimmed.slice(1)}`;
-};
+// must be "+964XXXXXXXXX" (10 digits after the country code) - which is
+// now Sinuora's own canonical stored format too (customerPhone.helper.js),
+// so this is close to a passthrough going forward. Still delegates to the
+// one centralized normalizer rather than re-checking its own regex, so it
+// stays correct even against an un-migrated legacy local-format record it
+// might still encounter, and never duplicates a prefix (a value that's
+// already "+9647..." normalizes to itself unchanged). Returns null for
+// anything that doesn't normalize - never guesses a fixup.
+const normalizeMobileForAlwaseet = (phone) => normalizeIraqiPhone(phone).normalized;
 
 // Computed fresh from the order's current customer data every time it's
 // read - never persisted - so it can't go stale if the customer's

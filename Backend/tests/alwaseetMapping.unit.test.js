@@ -14,8 +14,17 @@ test("normalizeMobileForAlwaseet trims surrounding whitespace before validating"
   assert.equal(mapping.normalizeMobileForAlwaseet("  07704723599  "), "+9647704723599");
 });
 
-test("normalizeMobileForAlwaseet returns null for anything not matching 07XXXXXXXXX", () => {
-  for (const value of ["7704723599", "077047235990", "0770472359", "+9647704723599", "", null, undefined]) {
+test("normalizeMobileForAlwaseet accepts an already-canonical +964 number unchanged (no duplicated prefix)", () => {
+  assert.equal(mapping.normalizeMobileForAlwaseet("+9647704723599"), "+9647704723599");
+});
+
+test("normalizeMobileForAlwaseet also accepts 964/00964-prefixed forms, same as the centralized helper", () => {
+  assert.equal(mapping.normalizeMobileForAlwaseet("9647704723599"), "+9647704723599");
+  assert.equal(mapping.normalizeMobileForAlwaseet("009647704723599"), "+9647704723599");
+});
+
+test("normalizeMobileForAlwaseet returns null for anything that doesn't normalize to a complete Iraqi mobile", () => {
+  for (const value of ["077047235990", "0770472359", "", null, undefined]) {
     assert.equal(mapping.normalizeMobileForAlwaseet(value), null);
   }
 });
