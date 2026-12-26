@@ -43,7 +43,8 @@ The full CRM request (navigation, stats cards, segmentation tabs, list/table, pr
 | `cancelledOrders` | Count of orders with status `Cancelled`. |
 | `returnedOrders` | Count of orders with status `Returned` or `Partially Returned` (any return occurred — may overlap with `completedOrders`, since those are different dimensions). |
 | `netUnits` | `Σ(item.deliveredQuantity − item.returnedQuantity)` across all the customer's order items. |
-| `merchandiseAmount` | `Σ(order.deliveredAmount − order.returnedAmount)` across all the customer's orders. |
+| `merchandiseAmount` | `Σ(order.deliveredAmount − order.returnedAmount)` across all the customer's orders — gross of discount, consistent with how `order.deliveredAmount`/`returnedAmount` already work (discount is a top-level deduction applied to `totalAmount`, never distributed per item — see `calculateTotals`/`calculateFollowUpAmounts` in `order.helper.js`). |
+| `discountTotal` | `Σ(order.discount)` for orders with `completedOrders`-qualifying status (`Delivered`/`Partially Returned`). Tracked as its own stat rather than invented as a per-item distribution, so discount is accounted for without duplicating or reinterpreting the existing discount logic. |
 | `deliveryFeeTotal` | `Σ(order.deliveryFee)` across orders that actually dispatched (status ever reached `Out For Delivery` or later). |
 | `firstPurchaseAt`, `lastPurchaseAt` | Derived from delivered orders' `completedAt`. |
 | `loyaltyTier` | Cached label from `classify(netUnits)` (see §4). Recomputed alongside the stats above, never set independently. |
@@ -72,15 +73,16 @@ A single ordered array of threshold definitions:
 
 ```js
 [
-  { min: 1,  max: 1,        tier: "new",       label: "عميل جديد" },
-  { min: 2,  max: 3,        tier: "repeat",     label: "عميل متكرر" },
-  { min: 4,  max: 5,        tier: "preferred",  label: "عميل مميز" },
-  { min: 6,  max: 10,       tier: "vip",        label: "VIP" },
-  { min: 11, max: Infinity, tier: "vip_plus",   label: "VIP Plus" },
+  { min: 0,  max: 0,        tier: "potential",  label: "عميل محتمل" },
+  { min: 1,  max: 1,        tier: "new",         label: "عميل جديد" },
+  { min: 2,  max: 3,        tier: "repeat",      label: "عميل متكرر" },
+  { min: 4,  max: 5,        tier: "preferred",   label: "عميل مميز" },
+  { min: 6,  max: 10,       tier: "vip",         label: "VIP" },
+  { min: 11, max: Infinity, tier: "vip_plus",    label: "VIP Plus" },
 ]
 ```
 
-Exposes `classify(netUnits) -> { tier, label } | null` (null when `netUnits <= 0`, i.e. no completed purchases yet — these customers show no badge, not an incorrect one). Centralizing this means thresholds can be adjusted later without touching model, helper, or controller code — satisfying "keep classification thresholds centrally configurable."
+Exposes `classify(netUnits) -> { tier, label }`. `netUnits <= 0` (never-delivered, or fully returned) maps to the new `potential` tier (عميل محتمل) rather than no badge — every customer in the system has placed at least one order (that's the only way a `Customer` doc is created), so "has an order but zero net delivered units" is a real, distinct, and common state worth its own badge rather than an absent one. Negative `netUnits` can't occur (`returnedQuantity` is schema-validated to never exceed `deliveredQuantity`), so `min: 0, max: 0` is exact. Centralizing this means thresholds can be adjusted later without touching model, helper, or controller code — satisfying "keep classification thresholds centrally configurable."
 
 ## 5. `CustomerHistory` model (audit log)
 
@@ -114,10 +116,10 @@ Phase 1 creates the model, its indexes, and the one write-path that already exis
    )
    ```
    Race-safety: the unique index on `normalizedPhone` plus MongoDB's transaction-level write-conflict retry (already relied on everywhere else in this codebase via `runTransaction`'s `session.withTransaction`) guarantees exactly one customer per phone number even under concurrent order creation. No manual duplicate-key catch-and-retry needed.
-3. If the customer already existed, compare each mutable profile field (`name`, `username`, `secondaryPhone`, `governorate`, `city`, `nearestLandmark`) against the newly-provided values. For any that differ, update the `Customer` doc and record a `CustomerHistory` entry (`changedBy` = the acting user, or `null` for migration). **`notes` is never part of this comparison or update.**
+3. If the customer already existed, compare each mutable profile field (`name`, `username`, `secondaryPhone`, `governorate`, `city`, `nearestLandmark`) against the newly-provided values. A field is only overwritten when the new value is **non-empty** (not `null`/`undefined`/`""` after trimming) **and** different from the stored value — a blank or missing field on the incoming order never blanks out existing data. For any field that does change under this rule, update the `Customer` doc and record a `CustomerHistory` entry (`changedBy` = the acting user, or `null` for migration).  **`notes` is never part of this comparison or update.**
 4. Return the (possibly updated) `Customer` document.
 
-This is what makes "changing the customer's name or username must not create a duplicate" true, and keeps the profile reasonably current without a separate sync job — last-order-wins for mutable fields.
+This is what makes "changing the customer's name or username must not create a duplicate" true, and keeps the profile reasonably current without a separate sync job — last-order-wins for mutable fields, but only when the new order actually provides a value.
 
 ### `recomputeCustomerStats({ customerId, session })`
 
@@ -125,6 +127,7 @@ Runs an aggregation scoped to `{ customerRef: customerId }` against `Order` — 
 
 - `netUnits = Σ(item.deliveredQuantity − item.returnedQuantity)` over all items in all the customer's orders.
 - `merchandiseAmount = Σ(order.deliveredAmount − order.returnedAmount)`.
+- `discountTotal = Σ(order.discount)` for orders with status `Delivered`/`Partially Returned`.
 - `deliveryFeeTotal = Σ(order.deliveryFee)` for orders where `dispatchedAt` is set.
 - `totalOrders` / `completedOrders` / `cancelledOrders` / `returnedOrders` via status `$group`/`$cond` counts, per the definitions in §2.
 - `firstPurchaseAt` / `lastPurchaseAt` from `completedAt` of delivered orders.
@@ -152,11 +155,16 @@ Writes the aggregation result plus `classify(netUnits)` onto the `Customer` docu
 - Orders with only an Instagram username and no phone are skipped entirely — no `Customer` is created for them, `customerRef` stays `null`. If such an order is later edited to add a phone (Phase 2+), it gets linked then.
 - Logs a summary: customers created, customers updated, orders linked, orders skipped (no valid phone).
 - Does not delete or modify any existing order, inventory, or financial records — the only order-side write is populating the new, previously-`null` `customerRef` field.
+- **Dry-run mode** (`--dry-run` flag, default when no flag is given): runs the full scan and aggregation logic and prints the exact summary (customers that would be created/updated, orders that would be linked, orders that would be skipped and why) **without writing anything** — no transaction is committed. Only `--apply` (or equivalent explicit flag) performs real writes. This lets the numbers be sanity-checked against the actual order count before anything touches the database.
+- **Production safety:** the script never runs against the production database as part of this work unless the user explicitly approves that specific run, separately from approving this spec or plan. Local/staging runs (per the project's existing isolated-test-environment recipe) are unrestricted. This is a hard stop, not a confirmation prompt baked into the script — the agent asks before invoking it against prod.
 
 ## 9. Testing
 
 - Unit: phone normalization across all four accepted input formats plus separator stripping; rejection of invalid lengths/prefixes.
 - Integration: concurrent order creation with the same phone number under load does not create duplicate customers (direct test of the transaction + unique-index race safety).
+- Integration: concurrent mutations against the *same* customer (e.g. two orders for the same phone delivered/returned at the same time) each recompute stats inside their own transaction without lost updates or deadlock — stats end up reflecting both mutations correctly regardless of ordering.
+- Integration: a profile field left blank/missing on a new order never overwrites existing non-empty data on the `Customer` doc (e.g. an order with no `nearestLandmark` doesn't erase a previously-saved one).
+- Unit/integration: migration script's dry-run mode makes zero writes to `Customer` or `Order.customerRef` and reports accurate counts; `--apply` performs the writes and produces the same counts.
 - Integration: first order for a phone number creates a customer; a second order for the same (normalized) phone links to the existing one instead of creating a new one.
 - Integration: placing an order with a changed name/username for an existing phone updates the `Customer` profile and writes a `CustomerHistory` entry, without creating a duplicate.
 - Integration: stats recompute correctness across deliver → partial return → full cancellation-of-remainder, and across every revert path (`revertToNew`, `revertToPrepared`, `revertToShipped`).
