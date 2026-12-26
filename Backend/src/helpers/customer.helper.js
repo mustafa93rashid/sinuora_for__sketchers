@@ -281,9 +281,26 @@ const buildCustomerMatch = ({
   lastPurchaseTo,
   inactiveDays,
 } = {}) => {
-  const match = {
-    ...buildSearchFilter(search, ["name", "username", "normalizedPhone", "secondaryPhone"]),
-  };
+  const searchFilter = buildSearchFilter(search, ["name", "username", "normalizedPhone", "secondaryPhone"]);
+
+  // The substring regex above only matches a phone typed in the SAME
+  // format it's stored in (international). If the typed search term
+  // itself normalizes to a complete phone number - regardless of which
+  // of the 4 accepted formats it was typed in - also match it exactly,
+  // so "search by phone" keeps working no matter which format an
+  // employee is used to typing (section 3: "lookup... search... work
+  // regardless of the original input format").
+  const { normalized: searchAsPhone, valid: searchIsPhone } = normalizeIraqiPhone(search || "");
+
+  if (searchIsPhone) {
+    searchFilter.$or = [
+      ...(searchFilter.$or ?? []),
+      { normalizedPhone: searchAsPhone },
+      { secondaryPhone: searchAsPhone },
+    ];
+  }
+
+  const match = { ...searchFilter };
 
   if (governorate) match.governorate = governorate;
   if (city) match.city = city;

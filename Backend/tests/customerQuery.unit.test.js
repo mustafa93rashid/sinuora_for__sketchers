@@ -8,6 +8,20 @@ test("buildCustomerMatch", async (t) => {
     assert.deepEqual(match.$or.map((c) => Object.keys(c)[0]).sort(), ["name", "normalizedPhone", "secondaryPhone", "username"].sort());
   });
 
+  await t.test("a search term that normalizes to a complete phone also matches exactly, regardless of the format it was typed in", () => {
+    for (const typed of ["07701234567", "+9647701234567", "9647701234567", "009647701234567"]) {
+      const match = buildCustomerMatch({ search: typed });
+      const exactClauses = match.$or.filter((c) => "normalizedPhone" in c && typeof c.normalizedPhone === "string");
+      assert.ok(exactClauses.some((c) => c.normalizedPhone === "+9647701234567"), `expected an exact-match clause for input "${typed}"`);
+    }
+  });
+
+  await t.test("a search term that is not a complete phone number only gets the substring regex, no exact-match clauses", () => {
+    const match = buildCustomerMatch({ search: "ali" });
+    const exactClauses = match.$or.filter((c) => "normalizedPhone" in c && typeof c.normalizedPhone === "string");
+    assert.equal(exactClauses.length, 0);
+  });
+
   await t.test("governorate/city/loyaltyTier are exact filters", () => {
     const match = buildCustomerMatch({ governorate: "بغداد", city: "الكرخ", loyaltyTier: "vip" });
     assert.equal(match.governorate, "بغداد");
