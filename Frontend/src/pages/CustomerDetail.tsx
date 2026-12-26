@@ -305,7 +305,7 @@ export function CustomerDetail() {
           fields={[
             { name: "name", label: "الاسم الكامل", value: customer.name ?? "" },
             { name: "username", label: "اسم المستخدم", value: customer.username ?? "" },
-            { name: "secondaryPhone", label: "الهاتف الثانوي", value: customer.secondaryPhone ?? "" },
+            { name: "secondaryPhone", label: "الهاتف الثانوي", type: "tel", value: customer.secondaryPhone ?? "" },
             {
               name: "governorate",
               label: "المحافظة",

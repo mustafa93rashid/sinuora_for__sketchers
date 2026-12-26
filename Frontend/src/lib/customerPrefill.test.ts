@@ -4,8 +4,8 @@ import { applyCustomerPrefill, getDesiredRegionSelection, type PrefillableCustom
 const customer = (overrides: Partial<PrefillableCustomer> = {}): PrefillableCustomer => ({
   name: "Ali",
   username: "ali_k",
-  normalizedPhone: "07755566677",
-  secondaryPhone: "07701112233",
+  normalizedPhone: "+9647755566677",
+  secondaryPhone: "+9647701112233",
   governorate: "كربلاء",
   city: "المركز",
   nearestLandmark: "قرب السوق المركزي",
@@ -18,14 +18,14 @@ describe("applyCustomerPrefill", () => {
     applyCustomerPrefill(setValue, customer());
     expect(setValue).toHaveBeenCalledWith("customer.name", "Ali");
     expect(setValue).toHaveBeenCalledWith("customer.instagramUsername", "ali_k");
-    expect(setValue).toHaveBeenCalledWith("customer.phone", "07755566677");
-    expect(setValue).toHaveBeenCalledWith("customer.secondaryPhone", "07701112233");
+    expect(setValue).toHaveBeenCalledWith("customer.phone", "+9647755566677");
+    expect(setValue).toHaveBeenCalledWith("customer.secondaryPhone", "+9647701112233");
     expect(setValue).toHaveBeenCalledWith("customer.governorate", "كربلاء");
     expect(setValue).toHaveBeenCalledWith("customer.city", "المركز");
     expect(setValue).toHaveBeenCalledWith("customer.nearestLandmark", "قرب السوق المركزي");
   });
 
-  it("falls back to empty strings for null profile fields, and '07' for a missing secondary phone", () => {
+  it("falls back to empty strings for null profile fields, and '+9647' for a missing secondary phone", () => {
     const setValue = vi.fn();
     applyCustomerPrefill(
       setValue,
@@ -33,7 +33,7 @@ describe("applyCustomerPrefill", () => {
     );
     expect(setValue).toHaveBeenCalledWith("customer.name", "");
     expect(setValue).toHaveBeenCalledWith("customer.instagramUsername", "");
-    expect(setValue).toHaveBeenCalledWith("customer.secondaryPhone", "07");
+    expect(setValue).toHaveBeenCalledWith("customer.secondaryPhone", "+9647");
     expect(setValue).toHaveBeenCalledWith("customer.governorate", "");
     expect(setValue).toHaveBeenCalledWith("customer.city", "");
     expect(setValue).toHaveBeenCalledWith("customer.nearestLandmark", "");

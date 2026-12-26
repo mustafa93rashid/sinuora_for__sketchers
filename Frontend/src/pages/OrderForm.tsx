@@ -54,28 +54,42 @@ import {
   PANEL_PADDED_CLASS,
 } from "../components/ui";
 const integer = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
-const MOBILE_PATTERN = /^07[0-9]{9}$/;
+// Canonical stored/displayed form is always international +9647XXXXXXXXX
+// (14 characters: "+964" plus the 10-digit subscriber number, which always
+// starts with "7"). A bare prefix with nothing after it never matches -
+// "a prefix without the remaining digits must not be treated as valid".
+const MOBILE_PATTERN = /^\+9647[0-9]{9}$/;
 const MOBILE_MESSAGE =
-  "رقم الموبايل غير صالح، يجب أن يتكون من 11 رقمًا ويبدأ بـ 07";
-// Keeps digits only, re-adds the 07 prefix if the user cleared it, and caps
-// the result at 11 digits.
+  "رقم الموبايل غير صالح، يجب أن يكون رقمًا عراقيًا صالحًا بصيغة +9647XXXXXXXXX";
+// Strips everything but digits, recognizes and strips any of the 4
+// accepted prefixes (local "0", "+964"/"964" international, "00964"
+// dialing prefix - the "+" itself is stripped by the digit-only pass, so
+// "+964" and "964" collapse to the same branch), converges on the bare
+// 10-digit subscriber number, and reassembles the canonical "+964" form -
+// so live typing, a local-format paste, or an already-international paste
+// all end up identical.
 const normalizeMobileInput = (raw: string) => {
   let digits = raw.replace(/\D/g, "");
-  if (!digits.startsWith("07"))
-    digits = digits ? `07${digits.replace(/^0+/, "")}` : "07";
-  return digits.slice(0, 11);
+  if (digits.startsWith("00964")) digits = digits.slice(5);
+  else if (digits.startsWith("964")) digits = digits.slice(3);
+  else if (digits.startsWith("0")) digits = digits.slice(1);
+  if (!digits.startsWith("7")) digits = digits ? `7${digits}` : "7";
+  digits = digits.slice(0, 10);
+  return `+964${digits}`;
 };
-// Pasting a complete number over a field that already shows the "07" prefix
-// would otherwise duplicate it (e.g. "07" + "07701234567"). When the pasted
-// text alone already looks like a full number, replace the field instead of
-// inserting at the cursor.
+// Pasting a complete number over a field that already shows the "+9647"
+// prefix would otherwise duplicate it. When the pasted text alone already
+// looks like a full number (in any of the 4 accepted formats, or even a
+// bare subscriber number), replace the field instead of inserting at the
+// cursor.
 const normalizeMobilePaste = (text: string) => {
-  const digits = text.replace(/\D/g, "");
+  let digits = text.replace(/\D/g, "");
   if (digits.length < 10) return null;
-  const withPrefix = digits.startsWith("07")
-    ? digits
-    : `07${digits.replace(/^0+/, "")}`;
-  return withPrefix.slice(0, 11);
+  if (digits.startsWith("00964")) digits = digits.slice(5);
+  else if (digits.startsWith("964")) digits = digits.slice(3);
+  else if (digits.startsWith("0")) digits = digits.slice(1);
+  if (!digits.startsWith("7") || digits.length < 10) return null;
+  return `+964${digits.slice(0, 10)}`;
 };
 export const orderSchema = z
   .object({
@@ -87,7 +101,10 @@ export const orderSchema = z
           .string()
           .max(30)
           .refine(
-            (v) => !v || v === "07" || MOBILE_PATTERN.test(v),
+            // A bare leftover prefix means "not filled in" - "+9647" is
+            // the current default; "07" is also tolerated in case an old
+            // cached bundle is still in use right after this deploys.
+            (v) => !v || v === "+9647" || v === "07" || MOBILE_PATTERN.test(v),
             MOBILE_MESSAGE,
           ),
         instagramUsername: z.string().max(100),
@@ -106,6 +123,7 @@ export const orderSchema = z
       })
       .refine(
         (c) =>
+          c.secondaryPhone === "+9647" ||
           c.secondaryPhone === "07" ||
           c.secondaryPhone === "" ||
           c.secondaryPhone !== c.phone,
@@ -188,8 +206,8 @@ export default function OrderForm() {
     defaultValues: {
       customer: {
         name: "",
-        phone: "07",
-        secondaryPhone: "07",
+        phone: "+9647",
+        secondaryPhone: "+9647",
         instagramUsername: "",
         governorate: "",
         city: "",
@@ -370,8 +388,8 @@ export default function OrderForm() {
       form.reset({
         customer: {
           name: o.customer.name || "",
-          phone: o.customer.phone || "07",
-          secondaryPhone: o.customer.secondaryPhone || "07",
+          phone: o.customer.phone || "+9647",
+          secondaryPhone: o.customer.secondaryPhone || "+9647",
           instagramUsername: o.customer.instagramUsername || "",
           governorate: o.customer.governorate || "",
           city: o.customer.city || "",
@@ -631,7 +649,7 @@ export default function OrderForm() {
         inputMode="numeric"
         dir="ltr"
         className="text-left"
-        maxLength={11}
+        maxLength={14}
         value={values.customer[field]}
         onChange={(e) =>
           form.setValue(
@@ -652,7 +670,7 @@ export default function OrderForm() {
             });
           }
         }}
-        placeholder="07xxxxxxxxx"
+        placeholder="+9647XXXXXXXXX"
       />
       {errors.customer?.[field] && (
         <small className={"field-error text-[#b24a46] text-[11px]"}>
@@ -693,7 +711,7 @@ export default function OrderForm() {
               customer: {
                 ...values.customer,
                 secondaryPhone:
-                  values.customer.secondaryPhone === "07"
+                  values.customer.secondaryPhone === "+9647" || values.customer.secondaryPhone === "07"
                     ? ""
                     : values.customer.secondaryPhone,
               },

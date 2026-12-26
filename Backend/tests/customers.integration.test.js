@@ -406,6 +406,31 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     assert.equal(afterBlank.nearestLandmark, null);
   });
 
+  await t.test("updateCustomerProfile normalizes secondaryPhone through the centralized helper, regardless of input format, and rejects garbage", async () => {
+    const v = await variant(3);
+    await create(bodyFor("07760000001", v), "secondary-edit-a");
+    const customer = await Customer.findOne({ normalizedPhone: "+9647760000001" });
+
+    for (const [input, expected] of [
+      ["07701112233", "+9647701112233"],
+      ["+9647701112233", "+9647701112233"],
+      ["9647701112233", "+9647701112233"],
+      ["009647701112233", "+9647701112233"],
+    ]) {
+      const updated = await customerHelper.updateCustomerProfile({
+        customerId: customer._id,
+        updates: { secondaryPhone: input },
+        changedBy: admin._id,
+      });
+      assert.equal(updated.secondaryPhone, expected);
+    }
+
+    await assert.rejects(
+      () => customerHelper.updateCustomerProfile({ customerId: customer._id, updates: { secondaryPhone: "12345" }, changedBy: admin._id }),
+      { statusCode: 400 },
+    );
+  });
+
   await t.test("Creating an order for a supported governorate stores the validated Al-Waseet city/region ids on the Customer", async () => {
     const v = await variant(3);
     await create(bodyFor("07750000001", v), "alwaseet-ids-a");

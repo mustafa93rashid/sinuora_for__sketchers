@@ -64,7 +64,7 @@ export function applyCustomerPrefill(
   setValue("customer.name", customer.name ?? "");
   setValue("customer.instagramUsername", customer.username ?? "");
   setValue("customer.phone", customer.normalizedPhone);
-  setValue("customer.secondaryPhone", customer.secondaryPhone || "07");
+  setValue("customer.secondaryPhone", customer.secondaryPhone || "+9647");
   setValue("customer.governorate", customer.governorate ?? "");
   setValue("customer.city", customer.city ?? "");
   setValue("customer.nearestLandmark", customer.nearestLandmark ?? "");

@@ -493,6 +493,24 @@ const getCustomerPreferences = async (customerId) => {
 
 const EDITABLE_PROFILE_FIELDS = [...MUTABLE_PROFILE_FIELDS, "notes"];
 
+// A blank secondaryPhone clears the field (handled by normalizeProfileValue
+// returning null), but a non-blank one must be a real Iraqi mobile - this
+// is the one centralized helper, not a bespoke trim, so an admin edit can
+// never store something that isn't actually a valid phone number.
+const normalizeSecondaryPhoneField = (value) => {
+  const trimmed = normalizeProfileValue(value);
+
+  if (trimmed === null) return null;
+
+  const { normalized, valid } = normalizeIraqiPhone(trimmed);
+
+  if (!valid) {
+    throw Object.assign(new Error("رقم الهاتف الثانوي غير صالح، يجب أن يكون رقمًا عراقيًا صالحًا بصيغة +9647XXXXXXXXX"), { statusCode: 400 });
+  }
+
+  return normalized;
+};
+
 const updateCustomerProfile = async ({ customerId, updates, changedBy }) => {
   const customer = await Customer.findById(customerId);
 
@@ -504,7 +522,10 @@ const updateCustomerProfile = async ({ customerId, updates, changedBy }) => {
   for (const field of EDITABLE_PROFILE_FIELDS) {
     if (!(field in updates)) continue;
 
-    const newValue = field === "notes" ? (updates.notes ?? "") : normalizeProfileValue(updates[field]);
+    const newValue =
+      field === "notes" ? (updates.notes ?? "")
+      : field === "secondaryPhone" ? normalizeSecondaryPhoneField(updates.secondaryPhone)
+      : normalizeProfileValue(updates[field]);
     const oldValue = customer[field] ?? (field === "notes" ? "" : null);
 
     if (newValue !== oldValue) {
