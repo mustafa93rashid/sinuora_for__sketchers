@@ -4,6 +4,7 @@ const CustomerHistory = require("../models/customerHistory.model");
 const Order = require("../models/order.model");
 const { normalizeIraqiPhone } = require("./customerPhone.helper");
 const { classify } = require("../config/customerLoyalty.config");
+const { buildSearchFilter } = require("./search.helper");
 
 // ==================== Mutable Profile Fields ====================
 // Fields a new order's customer data is allowed to update on an existing
@@ -220,4 +221,91 @@ const recomputeCustomerStats = async ({ customerId, session }) => {
   );
 };
 
-module.exports = { findOrCreateCustomer, recomputeCustomerStats, MUTABLE_PROFILE_FIELDS };
+// ==================== List Matching ====================
+
+const SEGMENT_BUCKETS = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
+
+const buildCustomerMatch = ({
+  search,
+  governorate,
+  city,
+  loyaltyTier,
+  segment,
+  registeredFrom,
+  registeredTo,
+  lastPurchaseFrom,
+  lastPurchaseTo,
+  inactiveDays,
+} = {}) => {
+  const match = {
+    ...buildSearchFilter(search, ["name", "username", "normalizedPhone", "secondaryPhone"]),
+  };
+
+  if (governorate) match.governorate = governorate;
+  if (city) match.city = city;
+  if (loyaltyTier) match.loyaltyTier = loyaltyTier;
+
+  if (segment && segment !== "all") {
+    match.netUnits = segment === "6+" ? { $gte: 6 } : SEGMENT_BUCKETS[segment];
+  }
+
+  if (registeredFrom || registeredTo) {
+    match.createdAt = {};
+    if (registeredFrom) match.createdAt.$gte = new Date(registeredFrom);
+    if (registeredTo) match.createdAt.$lte = new Date(registeredTo);
+  }
+
+  if (lastPurchaseFrom || lastPurchaseTo) {
+    match.lastPurchaseAt = {};
+    if (lastPurchaseFrom) match.lastPurchaseAt.$gte = new Date(lastPurchaseFrom);
+    if (lastPurchaseTo) match.lastPurchaseAt.$lte = new Date(lastPurchaseTo);
+  }
+
+  if (inactiveDays) {
+    const cutoff = new Date(Date.now() - Number(inactiveDays) * 24 * 60 * 60 * 1000);
+
+    // A customer who never purchased (lastPurchaseAt null) is trivially
+    // "inactive" too, not just one whose last purchase has aged past the
+    // cutoff.
+    match.$or = [...(match.$or ?? []), { lastPurchaseAt: { $lte: cutoff } }, { lastPurchaseAt: null }];
+  }
+
+  return match;
+};
+
+// ==================== List Sorting ====================
+
+const SORT_FIELDS = { netUnits: "netUnits", merchandiseAmount: "merchandiseAmount", totalOrders: "totalOrders", lastPurchaseAt: "lastPurchaseAt" };
+
+const buildCustomerSort = ({ sortBy, sortOrder } = {}) => {
+  const field = SORT_FIELDS[sortBy] ?? "createdAt";
+  const direction = sortOrder === "asc" ? 1 : -1;
+  return { [field]: direction, _id: direction };
+};
+
+// ==================== Financial Redaction ====================
+// Mirrors dashboard.helper.js's redactOverviewFinancials: strip money
+// fields for a role without canViewFinancials, keep everything else.
+// Cost/profit was never stored on Customer in the first place, so "never
+// expose cost/profit" is satisfied by construction, not by a rule here.
+
+const FINANCIAL_CUSTOMER_FIELDS = ["merchandiseAmount", "discountTotal", "deliveryFeeTotal"];
+
+const redactCustomerFinancials = (canViewFinancials, customer) => {
+  if (canViewFinancials) return customer;
+
+  const redacted = { ...customer };
+
+  for (const field of FINANCIAL_CUSTOMER_FIELDS) delete redacted[field];
+
+  return redacted;
+};
+
+module.exports = {
+  findOrCreateCustomer,
+  recomputeCustomerStats,
+  MUTABLE_PROFILE_FIELDS,
+  buildCustomerMatch,
+  buildCustomerSort,
+  redactCustomerFinancials,
+};
