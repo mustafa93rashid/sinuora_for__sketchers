@@ -8,6 +8,7 @@ import {
   ArrowLeftRight,
   Users,
   UserRound,
+  Contact,
   LogOut,
   Menu,
   ChevronLeft,
@@ -30,6 +31,10 @@ const links = [
     icon: ArrowLeftRight,
     restricted: true,
   },
+  // Not restricted - every role (superadmin/manager/saler/follow-up)
+  // needs customer access, unlike /movements and /users above (the
+  // Backend's VIEW_ROLES on /api/v1/customers already allows all four).
+  { to: "/customers", label: "العملاء", icon: Contact },
   { to: "/users", label: "أعضاء الفريق", icon: Users, restricted: true },
 ];
 export default function Layout() {

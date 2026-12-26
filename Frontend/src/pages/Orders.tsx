@@ -395,7 +395,7 @@ const KPI_ICONS: Record<string, typeof ShoppingBag> = {
   Cancelled: XCircle,
   "Returned,Partially Returned": Undo2,
 };
-function StatCard({
+export function StatCard({
   label,
   value,
   icon: Icon,

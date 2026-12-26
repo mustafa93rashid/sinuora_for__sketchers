@@ -11,6 +11,16 @@ const badgeStyles: Record<string, string> = {
   "Partially Returned": "badge-partially-returned text-[#b7713c] bg-[#fff0e6]",
   Cancelled: "badge-cancelled text-[#ac5a58] bg-[#fceeed]",
   Inactive: "badge-inactive text-[#ac5a58] bg-[#fceeed]",
+  // Customer loyalty tiers (customerLoyalty.config.js on the Backend -
+  // kept in sync by hand, same as every other enum/status label pair in
+  // this file). Lowercase snake_case keys never collide with the
+  // TitleCase order-status keys above.
+  potential: "badge-potential text-[#8a97a0] bg-[#f1f4f6]",
+  new: "badge-loyalty-new text-[#427cad] bg-[#edf4fb]",
+  repeat: "badge-repeat text-[#288475] bg-[#eaf6f0]",
+  preferred: "badge-preferred text-[#7c4dab] bg-[#f3eafc]",
+  vip: "badge-vip text-[#af8131] bg-[#fff6e3]",
+  vip_plus: "badge-vip-plus text-white bg-primary",
 };
 // Arabic display labels for enum/status values rendered inside Badge.
 // Keyed by the exact English value callers pass as children (order
@@ -39,6 +49,12 @@ const badgeLabels: Record<string, string> = {
   RETURN: "إرجاع",
   "QUARANTINE RETURN": "مرتجع محجور",
   ADJUSTMENT: "تسوية",
+  potential: "عميل محتمل",
+  new: "عميل جديد",
+  repeat: "عميل متكرر",
+  preferred: "عميل مميز",
+  vip: "VIP",
+  vip_plus: "VIP Plus",
 };
 // Arabic label for any enum/status value rendered as plain text outside
 // a Badge (tabs, <select> options, timeline entries). Falls back to the

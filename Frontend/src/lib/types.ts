@@ -690,3 +690,68 @@ export interface Response<T> {
   message?: string;
   pagination?: Pagination;
 }
+// ==================== Customer CRM ====================
+// Named CustomerProfile, not Customer - that name is already taken above
+// by the order's embedded customer SNAPSHOT (Order.customer), a distinct,
+// unrelated shape (no _id, no stats, frozen at order-placement time).
+export interface CustomerProfile {
+  _id: string;
+  normalizedPhone: string;
+  secondaryPhone: string | null;
+  name: string | null;
+  username: string | null;
+  governorate: string | null;
+  city: string | null;
+  nearestLandmark: string | null;
+  notes: string;
+  createdAt: string;
+  totalOrders: number;
+  completedOrders: number;
+  cancelledOrders: number;
+  returnedOrders: number;
+  netUnits: number;
+  // Stripped by the backend for the follow-up role (same financial-
+  // visibility rule as OrderStats/DashboardStatistics above).
+  merchandiseAmount?: number;
+  discountTotal?: number;
+  deliveryFeeTotal?: number;
+  firstPurchaseAt: string | null;
+  lastPurchaseAt: string | null;
+  loyaltyTier: string;
+  loyaltyLabel: string;
+}
+export interface CustomerStatsOverview {
+  totalCustomers: number;
+  newCustomers: number;
+  returningCustomers: number;
+  vipCustomers: number;
+  totalCustomerPurchases?: number;
+  averageOrderValue?: number;
+}
+export type CustomerSegment = "all" | "1" | "2" | "3" | "4" | "5" | "6+";
+export interface CustomerStats {
+  overview: CustomerStatsOverview;
+  segments: Record<CustomerSegment, number>;
+}
+export interface CustomerPreferenceRow {
+  value: string | number;
+  count: number;
+}
+export interface CustomerPreferences {
+  sizes: CustomerPreferenceRow[];
+  colors: CustomerPreferenceRow[];
+  models: CustomerPreferenceRow[];
+}
+export interface CustomerHistoryChange {
+  field: string;
+  from: unknown;
+  to: unknown;
+}
+export interface CustomerHistoryEntry {
+  _id: string;
+  customer: string;
+  changedBy: { _id: string; fullName: string; email: string; role: Role } | null;
+  changes: CustomerHistoryChange[];
+  note: string;
+  createdAt: string;
+}

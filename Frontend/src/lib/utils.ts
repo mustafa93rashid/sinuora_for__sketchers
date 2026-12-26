@@ -33,6 +33,16 @@ export const roleLabel = (role: Role) =>
     saler: "مبيعات",
     "follow-up": "متابعة",
   })[role];
+// wa.me expects the international form without a leading "+" - a stored
+// local 07XXXXXXXXX becomes 964XXXXXXXXX (drop the leading 0, prepend the
+// country code). Never throws on an unexpected shape; just falls back to
+// stripping non-digits, so a malformed phone still opens *something*
+// rather than crashing the click handler.
+export const whatsappLink = (phone: string) => {
+  const digits = phone.replace(/\D/g, "");
+  const international = digits.startsWith("0") ? `964${digits.slice(1)}` : digits;
+  return `https://wa.me/${international}`;
+};
 export const available = (v: Variant) =>
   v.availableQuantity ?? v.stockQuantity - v.reservedQuantity;
 // Derived server-side from this variant's own incoming batches (section

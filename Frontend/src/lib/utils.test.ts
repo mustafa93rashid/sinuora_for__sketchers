@@ -7,6 +7,7 @@ import {
   money,
   roleLabel,
   primaryImage,
+  whatsappLink,
 } from "./utils";
 import type { Order, OrderItem, Product, Variant } from "./types";
 
@@ -291,5 +292,16 @@ describe("actionsFor", () => {
     });
     const a = actionsFor(fullyReturned, "follow-up", "follow-1");
     expect(a.returns).toBe(false);
+  });
+});
+describe("whatsappLink", () => {
+  it("converts a local 07XXXXXXXXX number to the wa.me international form", () => {
+    expect(whatsappLink("07701234567")).toBe("https://wa.me/9647701234567");
+  });
+  it("strips non-digit characters before converting", () => {
+    expect(whatsappLink("077-012 34567")).toBe("https://wa.me/9647701234567");
+  });
+  it("falls back to stripped digits unchanged when there's no leading 0", () => {
+    expect(whatsappLink("9647701234567")).toBe("https://wa.me/9647701234567");
   });
 });
