@@ -358,6 +358,18 @@ const orderSchema = new mongoose.Schema(
       required: true,
     },
 
+    // Additive link to the resolved Customer document - never touches the
+    // customer snapshot subdocument above, which stays exactly as it was
+    // at order placement/edit time (Phase 1 spec section 3). null on every
+    // historical order until migrate-customers.js runs, and on any order
+    // whose customer has no normalizable phone (e.g. Instagram-only).
+    customerRef: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Customer",
+      default: null,
+      index: true,
+    },
+
     items: {
       type: [orderItemSchema],
       required: true,
