@@ -325,6 +325,64 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     assert.equal(preferences.models[0].count, 6);
   });
 
+  await t.test("updateCustomerProfile edits fields, logs one history entry, and is a no-op when nothing changed", async () => {
+    const v = await variant(3);
+    await create(bodyFor("07740000001", v, { name: "Original Name" }), "profile-edit-a");
+    const customer = await Customer.findOne({ normalizedPhone: "07740000001" });
+
+    const updated = await customerHelper.updateCustomerProfile({
+      customerId: customer._id,
+      updates: { name: "Edited Name", notes: "VIP, handle with care" },
+      changedBy: admin._id,
+    });
+
+    assert.equal(updated.name, "Edited Name");
+    assert.equal(updated.notes, "VIP, handle with care");
+
+    const historyAfterEdit = await CustomerHistory.find({ customer: customer._id });
+    assert.equal(historyAfterEdit.length, 1);
+    assert.equal(historyAfterEdit[0].changes.length, 2);
+
+    // Notes is never touched by order-triggered findOrCreateCustomer - a
+    // second order for this phone must not blank it out or log it there.
+    // (name is kept matching the just-edited value here so this order
+    // doesn't itself trigger an unrelated findOrCreateCustomer history
+    // entry - that path is already covered by Phase 1's own tests.)
+    const v2 = await variant(3);
+    await create(bodyFor("07740000001", v2, { name: "Edited Name" }), "profile-edit-b");
+    const afterSecondOrder = await Customer.findById(customer._id);
+    assert.equal(afterSecondOrder.notes, "VIP, handle with care");
+
+    // Submitting the exact same values again writes zero new history.
+    const noop = await customerHelper.updateCustomerProfile({
+      customerId: customer._id,
+      updates: { name: "Edited Name" },
+      changedBy: admin._id,
+    });
+    assert.equal(noop.name, "Edited Name");
+    assert.equal(await CustomerHistory.countDocuments({ customer: customer._id }), 1);
+
+    // An explicit admin edit treats a blank value as a real change (unlike
+    // findOrCreateCustomer's non-destructive rule).
+    await customerHelper.updateCustomerProfile({
+      customerId: customer._id,
+      updates: { secondaryPhone: "" },
+      changedBy: admin._id,
+    });
+    // secondaryPhone was never set, so clearing it to blank is still a
+    // no-op (null -> null); confirm nearestLandmark, which WAS set, can be
+    // explicitly blanked.
+    await customerHelper.updateCustomerProfile({
+      customerId: customer._id,
+      updates: { nearestLandmark: "" },
+      changedBy: admin._id,
+    });
+    // Non-"notes" profile fields use null (matching the schema default) as
+    // their "cleared" representation, not an empty string.
+    const afterBlank = await Customer.findById(customer._id);
+    assert.equal(afterBlank.nearestLandmark, null);
+  });
+
   await t.test("Instagram-only order (no phone) never creates a customer", async () => {
     // orderInput.helper.js requires phone for a real order - this
     // exercises findOrCreateCustomer's null-return path directly, matching

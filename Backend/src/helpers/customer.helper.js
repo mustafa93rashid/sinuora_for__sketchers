@@ -421,13 +421,62 @@ const getCustomerPreferences = async (customerId) => {
   };
 };
 
+// ==================== Manual Profile Edit (Audit-Logged) ====================
+// Distinct from findOrCreateCustomer's order-triggered, non-destructive
+// update: this is an explicit admin edit, so a blank value IS a legitimate
+// change (e.g. clearing secondaryPhone), and it covers "notes", the one
+// field order placement never touches. Writes exactly one CustomerHistory
+// entry when something actually changed, none when nothing did. Not
+// wrapped in a transaction - there is no concurrent order mutation to stay
+// atomic with here, unlike Phase 1's order-triggered writes.
+
+const EDITABLE_PROFILE_FIELDS = [...MUTABLE_PROFILE_FIELDS, "notes"];
+
+const updateCustomerProfile = async ({ customerId, updates, changedBy }) => {
+  const customer = await Customer.findById(customerId);
+
+  if (!customer) return null;
+
+  const changes = [];
+  const set = {};
+
+  for (const field of EDITABLE_PROFILE_FIELDS) {
+    if (!(field in updates)) continue;
+
+    const newValue = field === "notes" ? (updates.notes ?? "") : normalizeProfileValue(updates[field]);
+    const oldValue = customer[field] ?? (field === "notes" ? "" : null);
+
+    if (newValue !== oldValue) {
+      set[field] = newValue;
+      changes.push({ field, from: oldValue, to: newValue });
+    }
+  }
+
+  if (changes.length === 0) return customer;
+
+  const updated = await Customer.findByIdAndUpdate(customerId, { $set: set }, { new: true });
+
+  await CustomerHistory.create([
+    {
+      customer: customerId,
+      changedBy,
+      changes,
+      note: "تعديل يدوي لبيانات العميل",
+    },
+  ]);
+
+  return updated;
+};
+
 module.exports = {
   findOrCreateCustomer,
   recomputeCustomerStats,
   MUTABLE_PROFILE_FIELDS,
+  EDITABLE_PROFILE_FIELDS,
   buildCustomerMatch,
   buildCustomerSort,
   redactCustomerFinancials,
   getCustomerStats,
   getCustomerPreferences,
+  updateCustomerProfile,
 };
