@@ -257,6 +257,44 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     assert.equal(customer.merchandiseAmount, 200);
   });
 
+  await t.test("getCustomerStats computes overview cards and segment-tab counts, redacting financials for follow-up", async () => {
+    const before = await customerHelper.getCustomerStats({ canViewFinancials: true });
+
+    // One potential customer (never delivered), one "new" (1 unit), one
+    // "preferred" (4 units) - distinct phones so they can't collide with
+    // any other sub-test's data.
+    const vPotential = await variant(3);
+    await create(bodyFor("07720000001", vPotential), "stats-potential");
+
+    const vNew = await variant(3);
+    const newOrder = await create(bodyFor("07720000002", vNew, { name: "Stats New" }), "stats-new");
+    await helper.startPreparing({ user: admin, id: String(newOrder.order._id) });
+    await helper.markPrepared({ user: admin, id: String(newOrder.order._id) });
+    await helper.dispatchOrder({ user: admin, id: String(newOrder.order._id) });
+    await helper.deliverOrder({ user: followUp, id: String(newOrder.order._id) });
+
+    const vPreferred = await variant(5);
+    const preferredOrder = await create({ ...bodyFor("07720000003", vPreferred), items: [{ variant: String(vPreferred._id), quantity: 4, unitPrice: 50 }] }, "stats-preferred");
+    await helper.startPreparing({ user: admin, id: String(preferredOrder.order._id) });
+    await helper.markPrepared({ user: admin, id: String(preferredOrder.order._id) });
+    await helper.dispatchOrder({ user: admin, id: String(preferredOrder.order._id) });
+    await helper.deliverOrder({ user: followUp, id: String(preferredOrder.order._id) });
+
+    const after = await customerHelper.getCustomerStats({ canViewFinancials: true });
+
+    assert.equal(after.overview.totalCustomers - before.overview.totalCustomers, 3);
+    assert.equal(after.overview.newCustomers - before.overview.newCustomers, 1);
+    assert.equal(after.overview.returningCustomers - before.overview.returningCustomers, 1);
+    assert.equal(after.segments.all - before.segments.all, 3);
+    assert.equal(after.segments[1] - before.segments[1], 1);
+    assert.equal(after.segments[4] - before.segments[4], 1);
+
+    const followUpStats = await customerHelper.getCustomerStats({ canViewFinancials: false });
+    assert.equal("totalCustomerPurchases" in followUpStats.overview, false);
+    assert.equal("averageOrderValue" in followUpStats.overview, false);
+    assert.equal(followUpStats.overview.totalCustomers, after.overview.totalCustomers);
+  });
+
   await t.test("Instagram-only order (no phone) never creates a customer", async () => {
     // orderInput.helper.js requires phone for a real order - this
     // exercises findOrCreateCustomer's null-return path directly, matching

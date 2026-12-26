@@ -301,6 +301,80 @@ const redactCustomerFinancials = (canViewFinancials, customer) => {
   return redacted;
 };
 
+// ==================== Overview Stats + Segmentation Tab Counts ====================
+// Aggregates over Customer, not Order - the cached stats fields exist
+// exactly so this never needs to touch Order at all.
+
+const getCustomerStats = async ({ canViewFinancials }) => {
+  const [result] = await Customer.aggregate([
+    {
+      $facet: {
+        totals: [
+          {
+            $group: {
+              _id: null,
+              totalCustomers: { $sum: 1 },
+              newCustomers: { $sum: { $cond: [{ $eq: ["$loyaltyTier", "new"] }, 1, 0] } },
+              returningCustomers: { $sum: { $cond: [{ $in: ["$loyaltyTier", ["repeat", "preferred"]] }, 1, 0] } },
+              vipCustomers: { $sum: { $cond: [{ $in: ["$loyaltyTier", ["vip", "vip_plus"]] }, 1, 0] } },
+              totalCustomerPurchases: { $sum: "$merchandiseAmount" },
+              totalCompletedOrders: { $sum: "$completedOrders" },
+            },
+          },
+        ],
+        segments: [
+          {
+            $bucket: {
+              groupBy: "$netUnits",
+              boundaries: [0, 1, 2, 3, 4, 5, 6, Infinity],
+              default: "other",
+              output: { count: { $sum: 1 } },
+            },
+          },
+        ],
+      },
+    },
+  ]);
+
+  const totals = result.totals[0] ?? {
+    totalCustomers: 0,
+    newCustomers: 0,
+    returningCustomers: 0,
+    vipCustomers: 0,
+    totalCustomerPurchases: 0,
+    totalCompletedOrders: 0,
+  };
+
+  const segmentCounts = Object.fromEntries(result.segments.map((bucket) => [bucket._id, bucket.count]));
+  const countFor = (boundary) => segmentCounts[boundary] ?? 0;
+
+  const overview = {
+    totalCustomers: totals.totalCustomers,
+    newCustomers: totals.newCustomers,
+    returningCustomers: totals.returningCustomers,
+    vipCustomers: totals.vipCustomers,
+    totalCustomerPurchases: totals.totalCustomerPurchases,
+    averageOrderValue: totals.totalCompletedOrders > 0 ? Math.round(totals.totalCustomerPurchases / totals.totalCompletedOrders) : 0,
+  };
+
+  const segments = {
+    all: totals.totalCustomers,
+    1: countFor(1),
+    2: countFor(2),
+    3: countFor(3),
+    4: countFor(4),
+    5: countFor(5),
+    "6+": countFor(6),
+  };
+
+  const { totalCustomerPurchases, averageOrderValue, ...operationalOverview } = overview;
+
+  return {
+    overview: canViewFinancials ? overview : operationalOverview,
+    segments,
+  };
+};
+
 module.exports = {
   findOrCreateCustomer,
   recomputeCustomerStats,
@@ -308,4 +382,5 @@ module.exports = {
   buildCustomerMatch,
   buildCustomerSort,
   redactCustomerFinancials,
+  getCustomerStats,
 };
