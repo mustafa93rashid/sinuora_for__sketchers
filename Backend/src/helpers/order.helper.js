@@ -13,6 +13,7 @@ const ProductVariant = require("../models/productVariant.model");
 
 const inventoryHelper = require("./inventory.helper");
 const incomingInventory = require("./incomingInventory.helper");
+const customerHelper = require("./customer.helper");
 const IncomingBatch = require("../models/incomingBatch.model");
 const runTransaction = require("./transaction.helper");
 const { resolveDateRange } = require("./dateRange.helper");
@@ -1034,6 +1035,20 @@ class OrderHelper {
           };
         }
 
+        // ==================== Resolve Customer ====================
+
+        const customer = await customerHelper.findOrCreateCustomer({
+          phone: body.customer.phone,
+          name: body.customer.name,
+          username: body.customer.instagramUsername,
+          secondaryPhone: body.customer.secondaryPhone,
+          governorate: body.customer.governorate,
+          city: body.customer.city,
+          nearestLandmark: body.customer.nearestLandmark,
+          changedBy: user._id,
+          session,
+        });
+
         // ==================== Prepare Items ====================
 
         const orderItems = [];
@@ -1053,6 +1068,7 @@ class OrderHelper {
         const order = new Order({
           orderNumber: this.generateOrderNumber(),
           customer: body.customer,
+          customerRef: customer?._id ?? null,
           items: orderItems,
           status: "New",
           deliveryFee: body.deliveryFee ?? 0,
@@ -1074,6 +1090,12 @@ class OrderHelper {
 
         for (const item of order.items) {
           await this.reserveNewItem({ order, item, user, reason: "تم إنشاء الطلب", session });
+        }
+
+        // ==================== Recompute Customer Stats ====================
+
+        if (customer) {
+          await customerHelper.recomputeCustomerStats({ customerId: customer._id, session });
         }
 
         // ==================== Save Status History ====================
@@ -1232,9 +1254,25 @@ class OrderHelper {
 
       // ==================== Update Customer ====================
 
+      const previousCustomerRef = order.customerRef;
+
       if (body.customer !== undefined) {
         this.validateCustomer(body.customer);
         order.customer = body.customer;
+
+        const customer = await customerHelper.findOrCreateCustomer({
+          phone: body.customer.phone,
+          name: body.customer.name,
+          username: body.customer.instagramUsername,
+          secondaryPhone: body.customer.secondaryPhone,
+          governorate: body.customer.governorate,
+          city: body.customer.city,
+          nearestLandmark: body.customer.nearestLandmark,
+          changedBy: user._id,
+          session,
+        });
+
+        order.customerRef = customer?._id ?? null;
       }
 
       // ==================== Update Notes ====================
@@ -1405,6 +1443,19 @@ class OrderHelper {
 
       await order.save({ session });
 
+      // ==================== Recompute Customer Stats ====================
+      // Recomputes both the old and new customer when an edit changes which
+      // customer this order is linked to (e.g. the phone number changed),
+      // so neither side's stats drift.
+
+      const affectedCustomerIds = new Set(
+        [previousCustomerRef, order.customerRef].filter(Boolean).map((value) => String(value))
+      );
+
+      for (const customerId of affectedCustomerIds) {
+        await customerHelper.recomputeCustomerStats({ customerId, session });
+      }
+
       // ==================== Save Update History ====================
 
       await this.saveHistory({
@@ -1552,6 +1603,12 @@ class OrderHelper {
       order.followUpCompleted = true;
 
       await order.save({ session });
+
+      // ==================== Recompute Customer Stats ====================
+
+      if (order.customerRef) {
+        await customerHelper.recomputeCustomerStats({ customerId: order.customerRef, session });
+      }
 
       // ==================== Save Cancellation History ====================
 
@@ -1949,6 +2006,12 @@ class OrderHelper {
 
       await order.save({ session });
 
+      // ==================== Recompute Customer Stats ====================
+
+      if (order.customerRef) {
+        await customerHelper.recomputeCustomerStats({ customerId: order.customerRef, session });
+      }
+
       // ==================== Save Delivery History ====================
 
       await this.saveHistory({
@@ -2018,6 +2081,12 @@ class OrderHelper {
       order.updatedBy = user._id;
 
       await order.save({ session });
+
+      // ==================== Recompute Customer Stats ====================
+
+      if (order.customerRef) {
+        await customerHelper.recomputeCustomerStats({ customerId: order.customerRef, session });
+      }
 
       // ==================== Save Revert History ====================
 
@@ -2341,6 +2410,12 @@ class OrderHelper {
         order.updatedBy = user._id;
 
         await order.save({ session });
+
+        // ==================== Recompute Customer Stats ====================
+
+        if (order.customerRef) {
+          await customerHelper.recomputeCustomerStats({ customerId: order.customerRef, session });
+        }
 
         // ==================== Save Return History ====================
 
