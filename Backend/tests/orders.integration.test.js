@@ -1191,11 +1191,13 @@ test("Orders on an isolated MongoDB replica set", { skip: !process.env.MONGOD_BI
 
     const goodPhone = await request(manager, "", "POST", { ...body(v), customer: { ...body(v).customer, phone: "07711112222" } }, "phone-valid");
     assert.equal(goodPhone.status, 201, JSON.stringify(goodPhone.data));
-    assert.equal(goodPhone.data.data.order.customer.phone, "07711112222");
+    // Stored normalized to the canonical international form, regardless
+    // of the local format it was submitted in.
+    assert.equal(goodPhone.data.data.order.customer.phone, "+9647711112222");
   });
 
-  await t.test("Secondary mobile is optional, rejects a duplicate of the primary, and a bare 07 prefix is treated as not provided", async () => {
-    const v = await variant(3);
+  await t.test("Secondary mobile is optional, rejects a duplicate of the primary (even across formats), and a bare prefix is treated as not provided", async () => {
+    const v = await variant(4);
     const noSecondary = await request(manager, "", "POST", body(v), "secondary-absent");
     assert.equal(noSecondary.status, 201, JSON.stringify(noSecondary.data));
     assert.equal(noSecondary.data.data.order.customer.secondaryPhone, "");
@@ -1204,12 +1206,21 @@ test("Orders on an isolated MongoDB replica set", { skip: !process.env.MONGOD_BI
     assert.equal(bareDefault.status, 201, JSON.stringify(bareDefault.data));
     assert.equal(bareDefault.data.data.order.customer.secondaryPhone, "");
 
+    const bareNewDefault = await request(manager, "", "POST", { ...body(v), customer: { ...body(v).customer, secondaryPhone: "+9647" } }, "secondary-bare-prefix-new");
+    assert.equal(bareNewDefault.status, 201, JSON.stringify(bareNewDefault.data));
+    assert.equal(bareNewDefault.data.data.order.customer.secondaryPhone, "");
+
     const duplicate = await request(manager, "", "POST", { ...body(v), customer: { ...body(v).customer, secondaryPhone: body(v).customer.phone } }, "secondary-duplicate");
     assert.equal(duplicate.status, 400);
 
+    // Same real-world number as the primary, just typed in the other
+    // accepted format - still a duplicate once both are normalized.
+    const crossFormatDuplicate = await request(manager, "", "POST", { ...body(v), customer: { ...body(v).customer, secondaryPhone: "+9647701234567" } }, "secondary-duplicate-cross-format");
+    assert.equal(crossFormatDuplicate.status, 400);
+
     const distinct = await request(manager, "", "POST", { ...body(v), customer: { ...body(v).customer, secondaryPhone: "07799998888" } }, "secondary-distinct");
     assert.equal(distinct.status, 201, JSON.stringify(distinct.data));
-    assert.equal(distinct.data.data.order.customer.secondaryPhone, "07799998888");
+    assert.equal(distinct.data.data.order.customer.secondaryPhone, "+9647799998888");
   });
 
   await t.test("Preferred delivery time defaults to unspecified, accepts only known values, and can be edited afterwards", async () => {

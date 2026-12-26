@@ -74,7 +74,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     const order = await Order.findById(result.order._id);
     assert.ok(order.customerRef);
     const customer = await Customer.findById(order.customerRef);
-    assert.equal(customer.normalizedPhone, "07701111111");
+    assert.equal(customer.normalizedPhone, "+9647701111111");
     assert.equal(customer.name, "Test Customer");
     assert.equal(customer.totalOrders, 1);
     assert.equal(customer.loyaltyTier, "potential");
@@ -88,8 +88,31 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     const orderA = await Order.findById(first.order._id);
     const orderB = await Order.findById(second.order._id);
     assert.equal(String(orderA.customerRef), String(orderB.customerRef));
-    assert.equal(await Customer.countDocuments({ normalizedPhone: "07702222222" }), 1);
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647702222222" }), 1);
     assert.equal((await Customer.findById(orderA.customerRef)).totalOrders, 2);
+  });
+
+  await t.test("The same real-world number typed in different formats links to one customer, never a duplicate", async () => {
+    const v = await variant(3);
+    const first = await create(bodyFor("07706060606", v), "cust-format-a"); // local
+    const v2 = await variant(3);
+    const second = await create(bodyFor("+9647706060606", v2), "cust-format-b"); // international
+    const v3 = await variant(3);
+    const third = await create(bodyFor("009647706060606", v3), "cust-format-c"); // 00-dialing-prefix
+
+    const orderA = await Order.findById(first.order._id);
+    const orderB = await Order.findById(second.order._id);
+    const orderC = await Order.findById(third.order._id);
+    assert.equal(String(orderA.customerRef), String(orderB.customerRef));
+    assert.equal(String(orderB.customerRef), String(orderC.customerRef));
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647706060606" }), 1);
+    const customer = await Customer.findById(orderA.customerRef);
+    assert.equal(customer.totalOrders, 3);
+    // Every order's own stored snapshot is also normalized to the same
+    // canonical form, regardless of which format it was submitted in.
+    assert.equal(orderA.customer.phone, "+9647706060606");
+    assert.equal(orderB.customer.phone, "+9647706060606");
+    assert.equal(orderC.customer.phone, "+9647706060606");
   });
 
   await t.test("Concurrent order creation with the same new phone creates exactly one customer", async () => {
@@ -99,8 +122,8 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
       create(bodyFor("07703333333", vA), "cust-concurrent-a", seller),
       create(bodyFor("07703333333", vB), "cust-concurrent-b", other),
     ]);
-    assert.equal(await Customer.countDocuments({ normalizedPhone: "07703333333" }), 1);
-    const customer = await Customer.findOne({ normalizedPhone: "07703333333" });
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647703333333" }), 1);
+    const customer = await Customer.findOne({ normalizedPhone: "+9647703333333" });
     assert.equal(customer.totalOrders, 2);
   });
 
@@ -114,7 +137,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     const v2 = await variant(3);
     await create(bodyFor("07704444444", v2, { name: "Renamed Customer" }), "cust-name-b");
 
-    assert.equal(await Customer.countDocuments({ normalizedPhone: "07704444444" }), 1);
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647704444444" }), 1);
     const afterCustomer = await Customer.findById(orderA.customerRef);
     assert.equal(afterCustomer.name, "Renamed Customer");
     const historyEntries = await CustomerHistory.find({ customer: afterCustomer._id });
@@ -144,7 +167,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     });
     await session.endSession();
 
-    const customer = await Customer.findOne({ normalizedPhone: "07705555555" });
+    const customer = await Customer.findOne({ normalizedPhone: "+9647705555555" });
     assert.equal(customer.nearestLandmark, "Original Landmark");
   });
 
@@ -158,7 +181,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     await helper.dispatchOrder({ user: admin, id: orderId });
     await helper.deliverOrder({ user: followUp, id: orderId });
 
-    let customer = await Customer.findOne({ normalizedPhone: "07706666666" });
+    let customer = await Customer.findOne({ normalizedPhone: "+9647706666666" });
     assert.equal(customer.netUnits, 2);
     assert.equal(customer.merchandiseAmount, 200);
     assert.equal(customer.completedOrders, 1);
@@ -172,7 +195,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
       key: "cust-stats-return-a",
     });
 
-    customer = await Customer.findOne({ normalizedPhone: "07706666666" });
+    customer = await Customer.findOne({ normalizedPhone: "+9647706666666" });
     assert.equal(customer.netUnits, 1);
     assert.equal(customer.merchandiseAmount, 100);
     assert.equal(customer.returnedOrders, 1);
@@ -183,7 +206,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     const v = await variant(3);
     const result = await create(bodyFor("07707777777", v), "cust-cancel-a");
     await helper.cancelOrder({ user: seller, id: result.order._id, body: { reason: "Customer changed mind" } });
-    const customer = await Customer.findOne({ normalizedPhone: "07707777777" });
+    const customer = await Customer.findOne({ normalizedPhone: "+9647707777777" });
     assert.equal(customer.totalOrders, 1);
     assert.equal(customer.cancelledOrders, 1);
     assert.equal(customer.netUnits, 0);
@@ -199,12 +222,12 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     await helper.dispatchOrder({ user: admin, id: orderId });
     await helper.deliverOrder({ user: followUp, id: orderId });
 
-    let customer = await Customer.findOne({ normalizedPhone: "07708888888" });
+    let customer = await Customer.findOne({ normalizedPhone: "+9647708888888" });
     assert.equal(customer.netUnits, 1);
 
     await helper.revertToShipped({ user: admin, id: orderId });
 
-    customer = await Customer.findOne({ normalizedPhone: "07708888888" });
+    customer = await Customer.findOne({ normalizedPhone: "+9647708888888" });
     assert.equal(customer.netUnits, 0);
     assert.equal(customer.completedOrders, 0);
   });
@@ -221,8 +244,8 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     });
 
     const order = await Order.findById(orderId);
-    const oldCustomer = await Customer.findOne({ normalizedPhone: "07709999999" });
-    const newCustomer = await Customer.findOne({ normalizedPhone: "07700000001" });
+    const oldCustomer = await Customer.findOne({ normalizedPhone: "+9647709999999" });
+    const newCustomer = await Customer.findOne({ normalizedPhone: "+9647700000001" });
     assert.equal(String(order.customerRef), String(newCustomer._id));
     assert.equal(oldCustomer.totalOrders, 0);
     assert.equal(newCustomer.totalOrders, 1);
@@ -250,7 +273,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
       helper.deliverOrder({ user: followUp, id: orderB.order._id }),
     ]);
 
-    const customer = await Customer.findOne({ normalizedPhone: "07701010101" });
+    const customer = await Customer.findOne({ normalizedPhone: "+9647701010101" });
     assert.equal(customer.totalOrders, 2);
     assert.equal(customer.completedOrders, 2);
     assert.equal(customer.netUnits, 2);
@@ -312,7 +335,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
       await helper.deliverOrder({ user: followUp, id });
     }
 
-    const customer = await Customer.findOne({ normalizedPhone: "07730000001" });
+    const customer = await Customer.findOne({ normalizedPhone: "+9647730000001" });
     const preferences = await customerHelper.getCustomerPreferences(customer._id);
 
     assert.deepEqual(preferences.colors.map((c) => c.value), [vA.color, vB.color, vC.color]);
@@ -328,7 +351,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
   await t.test("updateCustomerProfile edits fields, logs one history entry, and is a no-op when nothing changed", async () => {
     const v = await variant(3);
     await create(bodyFor("07740000001", v, { name: "Original Name" }), "profile-edit-a");
-    const customer = await Customer.findOne({ normalizedPhone: "07740000001" });
+    const customer = await Customer.findOne({ normalizedPhone: "+9647740000001" });
 
     const updated = await customerHelper.updateCustomerProfile({
       customerId: customer._id,
@@ -386,7 +409,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
   await t.test("Creating an order for a supported governorate stores the validated Al-Waseet city/region ids on the Customer", async () => {
     const v = await variant(3);
     await create(bodyFor("07750000001", v), "alwaseet-ids-a");
-    const customer = await Customer.findOne({ normalizedPhone: "07750000001" });
+    const customer = await Customer.findOne({ normalizedPhone: "+9647750000001" });
     assert.equal(customer.alwaseetCityId, "1");
     assert.equal(customer.alwaseetCityName, "بغداد");
     assert.equal(customer.alwaseetRegionId, "3146");
@@ -396,7 +419,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
   await t.test("Creating an order for an unsupported governorate (حلبجة) leaves the Al-Waseet ids null", async () => {
     const v = await variant(3);
     await create(bodyFor("07750000002", v, { governorate: "حلبجة" }), "alwaseet-ids-b");
-    const customer = await Customer.findOne({ normalizedPhone: "07750000002" });
+    const customer = await Customer.findOne({ normalizedPhone: "+9647750000002" });
     assert.equal(customer.alwaseetCityId, null);
     assert.equal(customer.alwaseetCityName, null);
     assert.equal(customer.alwaseetRegionId, null);
@@ -417,7 +440,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
       },
     });
 
-    const customer = await Customer.findOne({ normalizedPhone: "07750000003" });
+    const customer = await Customer.findOne({ normalizedPhone: "+9647750000003" });
     assert.equal(customer.alwaseetCityId, "2");
     assert.equal(customer.alwaseetCityName, "كربلاء");
     assert.equal(customer.alwaseetRegionId, "3146");
@@ -426,11 +449,11 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
   await t.test("An edit that doesn't touch the customer block leaves the stored Al-Waseet ids untouched", async () => {
     const v = await variant(3);
     const result = await create(bodyFor("07750000004", v), "alwaseet-ids-d");
-    const before = await Customer.findOne({ normalizedPhone: "07750000004" });
+    const before = await Customer.findOne({ normalizedPhone: "+9647750000004" });
 
     await helper.updateOrder({ user: seller, id: String(result.order._id), body: { notes: "just a note" } });
 
-    const after = await Customer.findOne({ normalizedPhone: "07750000004" });
+    const after = await Customer.findOne({ normalizedPhone: "+9647750000004" });
     assert.equal(after.alwaseetCityId, before.alwaseetCityId);
     assert.equal(after.alwaseetRegionId, before.alwaseetRegionId);
   });
@@ -438,7 +461,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
   await t.test("updateCustomerProfile clears the stored region (never carries it to a new city) when the governorate is manually edited", async () => {
     const v = await variant(3);
     await create(bodyFor("07750000005", v), "alwaseet-ids-e");
-    const customer = await Customer.findOne({ normalizedPhone: "07750000005" });
+    const customer = await Customer.findOne({ normalizedPhone: "+9647750000005" });
     assert.equal(customer.alwaseetRegionId, "3146");
 
     const updated = await customerHelper.updateCustomerProfile({
@@ -469,22 +492,22 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
   await t.test("Migration script is idempotent and dry-run makes no writes", async () => {
     const v = await variant(3);
     await create(bodyFor("07701212121", v, { name: "Migration Target" }), "cust-migrate-a");
-    await Order.updateOne({ "customer.phone": "07701212121" }, { $set: { customerRef: null } });
-    await Customer.deleteOne({ normalizedPhone: "07701212121" });
+    await Order.updateOne({ "customer.phone": "+9647701212121" }, { $set: { customerRef: null } });
+    await Customer.deleteOne({ normalizedPhone: "+9647701212121" });
 
     const env = { ...process.env, MONGODB_URL: `mongodb://127.0.0.1:${port}/sfs_customers_test?replicaSet=sfsCustomersTest` };
     const scriptPath = require.resolve("../scripts/migrate-customers.js");
 
     // Dry run: no writes.
     execFileSync(process.execPath, [scriptPath], { env });
-    assert.equal(await Customer.countDocuments({ normalizedPhone: "07701212121" }), 0);
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647701212121" }), 0);
 
     // Apply: creates the customer and links the order.
     execFileSync(process.execPath, [scriptPath, "--apply"], { env });
-    const customer = await Customer.findOne({ normalizedPhone: "07701212121" });
+    const customer = await Customer.findOne({ normalizedPhone: "+9647701212121" });
     assert.ok(customer);
     assert.equal(customer.totalOrders, 1);
-    const order = await Order.findOne({ "customer.phone": "07701212121" });
+    const order = await Order.findOne({ "customer.phone": "+9647701212121" });
     assert.equal(String(order.customerRef), String(customer._id));
     // The order's own shipping (resolved at creation time against the
     // mocked but still-validated Al-Waseet region list) is recovered onto
@@ -494,7 +517,7 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
 
     // Re-running --apply is idempotent: same customer, same counts.
     execFileSync(process.execPath, [scriptPath, "--apply"], { env });
-    assert.equal(await Customer.countDocuments({ normalizedPhone: "07701212121" }), 1);
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647701212121" }), 1);
     assert.equal((await Customer.findById(customer._id)).totalOrders, 1);
   });
 
@@ -518,8 +541,8 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     const vNew = await variant(3);
     await create(bodyFor("07701313131", vNew, { governorate: "حلبجة" }), "conflict-new");
 
-    await Order.updateMany({ "customer.phone": "07701313131" }, { $set: { customerRef: null } });
-    await Customer.deleteOne({ normalizedPhone: "07701313131" });
+    await Order.updateMany({ "customer.phone": "+9647701313131" }, { $set: { customerRef: null } });
+    await Customer.deleteOne({ normalizedPhone: "+9647701313131" });
 
     const output = execFileSync(process.execPath, [scriptPath], { env }).toString();
     assert.match(output, /Unique customers \(distinct normalized phones\): \d+/);
@@ -535,6 +558,6 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     assert.equal(after.recoverable, before.recoverable);
 
     // Still a dry run - no writes, including no recovery actually applied.
-    assert.equal(await Customer.countDocuments({ normalizedPhone: "07701313131" }), 0);
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647701313131" }), 0);
   });
 });

@@ -151,16 +151,32 @@ class OrderHelper {
     if (createdBy) filters.createdBy = createdBy;
     if (governorate) filters["customer.governorate"] = governorate;
 
-    Object.assign(
-      filters,
-      buildSearchFilter(search, [
-        "orderNumber",
-        "customer.name",
-        "customer.phone",
-        "customer.secondaryPhone",
-        "customer.instagramUsername",
-      ])
-    );
+    const searchFilter = buildSearchFilter(search, [
+      "orderNumber",
+      "customer.name",
+      "customer.phone",
+      "customer.secondaryPhone",
+      "customer.instagramUsername",
+    ]);
+
+    // The substring regex above only matches a phone typed in the SAME
+    // format it's stored in (international). If the search term itself
+    // normalizes to a complete phone number - regardless of which of the
+    // 4 accepted formats it was typed in - also match it exactly, so
+    // searching the Orders list by phone keeps working no matter which
+    // format an employee is used to typing (same rule as
+    // customer.helper.js's buildCustomerMatch).
+    const { normalized: searchAsPhone, valid: searchIsPhone } = normalizeIraqiPhone(search || "");
+
+    if (searchIsPhone) {
+      searchFilter.$or = [
+        ...(searchFilter.$or ?? []),
+        { "customer.phone": searchAsPhone },
+        { "customer.secondaryPhone": searchAsPhone },
+      ];
+    }
+
+    Object.assign(filters, searchFilter);
 
     const { start, end } = resolveDateRange({ dateFrom, dateTo });
 
