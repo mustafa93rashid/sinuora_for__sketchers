@@ -168,6 +168,11 @@ app.use(
   require("./routers/order.routes"),
 );
 
+app.use(
+  "/api/v1/customers",
+  require("./routers/customer.routes"),
+);
+
 
 app.use(
   "/api/v1/dashboard",
