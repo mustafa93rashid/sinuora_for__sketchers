@@ -486,10 +486,55 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     assert.equal(customer.totalOrders, 1);
     const order = await Order.findOne({ "customer.phone": "07701212121" });
     assert.equal(String(order.customerRef), String(customer._id));
+    // The order's own shipping (resolved at creation time against the
+    // mocked but still-validated Al-Waseet region list) is recovered onto
+    // the recreated Customer.
+    assert.equal(customer.alwaseetCityId, "1");
+    assert.equal(customer.alwaseetRegionId, "3146");
 
     // Re-running --apply is idempotent: same customer, same counts.
     execFileSync(process.execPath, [scriptPath, "--apply"], { env });
     assert.equal(await Customer.countDocuments({ normalizedPhone: "07701212121" }), 1);
     assert.equal((await Customer.findById(customer._id)).totalOrders, 1);
+  });
+
+  await t.test("Migration dry-run reports recoverable locations and flags a governorate conflict instead of guessing", async () => {
+    const env = { ...process.env, MONGODB_URL: `mongodb://127.0.0.1:${port}/sfs_customers_test?replicaSet=sfsCustomersTest` };
+    const scriptPath = require.resolve("../scripts/migrate-customers.js");
+    const parseSummary = (output) => ({
+      recoverable: Number(output.match(/Customers with a recoverable Al-Waseet location id: (\d+)/)[1]),
+      conflicts: Number(output.match(/Potential location conflicts[^:]*: (\d+)/)[1]),
+    });
+
+    const before = parseSummary(execFileSync(process.execPath, [scriptPath], { env }).toString());
+
+    // Same phone, two historical orders under different governorates - the
+    // older one (Baghdad, Al-Waseet-supported) resolved shipping; the
+    // newer, "latest" one (حلبجة, unsupported - no shipping of its own) is
+    // what profile fields would be seeded from. The stored Baghdad region
+    // id must never be attached to a حلبجة profile.
+    const vOld = await variant(3);
+    await create(bodyFor("07701313131", vOld), "conflict-old"); // بغداد, gets shipping resolved
+    const vNew = await variant(3);
+    await create(bodyFor("07701313131", vNew, { governorate: "حلبجة" }), "conflict-new");
+
+    await Order.updateMany({ "customer.phone": "07701313131" }, { $set: { customerRef: null } });
+    await Customer.deleteOne({ normalizedPhone: "07701313131" });
+
+    const output = execFileSync(process.execPath, [scriptPath], { env }).toString();
+    assert.match(output, /Unique customers \(distinct normalized phones\): \d+/);
+    assert.match(output, /Orders eligible for linking \(valid phone\): \d+/);
+    assert.match(output, /Orders without a valid mobile number: \d+/);
+
+    const after = parseSummary(output);
+    // This one customer contributes exactly one new conflict (two orders,
+    // mismatched governorates) and zero new recoveries (the recoverable
+    // order's governorate doesn't match the "latest" one, so it's withheld
+    // rather than silently attached).
+    assert.equal(after.conflicts, before.conflicts + 1);
+    assert.equal(after.recoverable, before.recoverable);
+
+    // Still a dry run - no writes, including no recovery actually applied.
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "07701313131" }), 0);
   });
 });
