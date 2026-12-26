@@ -18,6 +18,7 @@ const Variant = require("../src/models/productVariant.model");
 const Movement = require("../src/models/inventoryTransaction.model");
 const helper = require("../src/helpers/order.helper");
 const customerHelper = require("../src/helpers/customer.helper");
+const customerController = require("../src/controllers/customer.controller");
 const alwaseetService = require("../src/services/alwaseet.service");
 
 process.env.ALWASEET_USERNAME ||= "test-user";
@@ -316,6 +317,37 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     assert.equal("totalCustomerPurchases" in followUpStats.overview, false);
     assert.equal("averageOrderValue" in followUpStats.overview, false);
     assert.equal(followUpStats.overview.totalCustomers, after.overview.totalCustomers);
+  });
+
+  await t.test("getCustomerById scopes the order list the same way the orders endpoint does - follow-up never sees a 'New' order through the customer profile", async () => {
+    const vHidden = await variant(3);
+    const hidden = await create(bodyFor("07770000001", vHidden), "cust-scope-hidden");
+
+    const vVisible = await variant(3);
+    const visible = await create(bodyFor("07770000001", vVisible), "cust-scope-visible");
+    await helper.startPreparing({ user: admin, id: String(visible.order._id) });
+    await helper.markPrepared({ user: admin, id: String(visible.order._id) });
+    await helper.dispatchOrder({ user: admin, id: String(visible.order._id) });
+    await helper.deliverOrder({ user: followUp, id: String(visible.order._id) });
+
+    const customerId = String((await Order.findById(hidden.order._id)).customerRef);
+    assert.equal(String((await Order.findById(visible.order._id)).customerRef), customerId);
+
+    const call = async (user) => {
+      const res = {
+        status(code) { this.statusCode = code; return this; },
+        json(payload) { this.payload = payload; return this; },
+      };
+      await customerController.getCustomerById({ params: { id: customerId }, validatedQuery: { page: 1, limit: 10 }, user }, res);
+      return res.payload.data;
+    };
+
+    const asFollowUp = await call(followUp);
+    assert.equal(asFollowUp.ordersPagination.total, 1);
+    assert.deepEqual(asFollowUp.orders.map((o) => String(o._id)), [String(visible.order._id)]);
+
+    const asAdmin = await call(admin);
+    assert.equal(asAdmin.ordersPagination.total, 2);
   });
 
   await t.test("getCustomerPreferences ranks sizes/colors/models by summed delivered quantity", async () => {

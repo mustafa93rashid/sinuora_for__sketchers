@@ -110,16 +110,18 @@ class CustomerController {
       });
     }
 
+    const orderMatch = { $and: [{ customerRef: id }, orderHelper.scope(req.user)] };
+
     const [preferences, orders, totalOrders] = await Promise.all([
       customerHelper.getCustomerPreferences(id),
-      Order.find({ customerRef: id })
+      Order.find(orderMatch)
         .populate({ path: "items.product", select: "images primaryImageId" })
         .populate({ path: "items.variant", select: "imageId" })
         .populate({ path: "items.incomingBatch", select: "estimatedArrivalDate status" })
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(Number(limit)),
-      Order.countDocuments({ customerRef: id }),
+      Order.countDocuments(orderMatch),
     ]);
 
     return res.status(200).json({
