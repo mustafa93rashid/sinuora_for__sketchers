@@ -585,4 +585,114 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     // Still a dry run - no writes, including no recovery actually applied.
     assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647701313131" }), 0);
   });
+
+  await t.test("Migration reformats a legacy local-format Customer/Order to the canonical international form, in place, preserving the link", async () => {
+    const env = { ...process.env, MONGODB_URL: `mongodb://127.0.0.1:${port}/sfs_customers_test?replicaSet=sfsCustomersTest` };
+    const scriptPath = require.resolve("../scripts/migrate-customers.js");
+
+    // Simulate pre-existing legacy data: a Customer document stored in the
+    // OLD local-format convention (bypassing findOrCreateCustomer, which
+    // would already normalize to the new format) and an Order whose own
+    // customer.phone snapshot is also still in the old format, already
+    // linked to that same legacy customer document.
+    const legacyCustomer = await Customer.create({
+      normalizedPhone: "07790000001",
+      secondaryPhone: "07790000002",
+      name: "Legacy Customer",
+      governorate: "بغداد",
+      city: "الكرخ",
+      createdAt: new Date(),
+    });
+    const v = await variant(3);
+    const result = await create(bodyFor("07790000001", v), "legacy-format-order");
+    const orderId = String(result.order._id);
+    // Force the order back into the legacy format + re-link it to the
+    // manually-created legacy customer doc, as if this were truly
+    // historical, pre-standardization data.
+    await Order.updateOne(
+      { _id: orderId },
+      { $set: { "customer.phone": "07790000001", customerRef: legacyCustomer._id } },
+    );
+    await Customer.deleteOne({ normalizedPhone: "+9647790000001" });
+
+    const beforeCustomerId = legacyCustomer._id;
+
+    execFileSync(process.execPath, [scriptPath, "--apply"], { env });
+
+    // Same document _id - a true in-place reformat, not a replacement.
+    const reformatted = await Customer.findById(beforeCustomerId);
+    assert.equal(String(reformatted._id), String(beforeCustomerId));
+    assert.equal(reformatted.normalizedPhone, "+9647790000001");
+    assert.equal(reformatted.secondaryPhone, "+9647790000002");
+
+    // No duplicate was created for the same real-world number.
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647790000001" }), 1);
+
+    // The order's own snapshot was reformatted too, and its link to the
+    // SAME customer document survived untouched throughout.
+    const reformattedOrder = await Order.findById(orderId);
+    assert.equal(reformattedOrder.customer.phone, "+9647790000001");
+    assert.equal(String(reformattedOrder.customerRef), String(beforeCustomerId));
+  });
+
+  await t.test("Migration prevents the duplicate-customer race: a legacy-format customer is reformatted BEFORE the linking pass runs", async () => {
+    const env = { ...process.env, MONGODB_URL: `mongodb://127.0.0.1:${port}/sfs_customers_test?replicaSet=sfsCustomersTest` };
+    const scriptPath = require.resolve("../scripts/migrate-customers.js");
+
+    // A legacy-format Customer with no linked orders yet (as if it
+    // predates this migration ever running) - if the linking pass ran
+    // BEFORE the reformat pass, findOrCreateCustomer would query by the
+    // NEW normalized value, miss this old-format document entirely, and
+    // create a second, duplicate Customer for the same real number once
+    // an order for it is scanned.
+    const legacyCustomer = await Customer.create({ normalizedPhone: "07790000011", name: "Race Customer", governorate: "بغداد", city: "الكرخ" });
+    const v = await variant(3);
+    const result = await create(bodyFor("07790000011", v), "legacy-race-order");
+    // createOrder itself ran BEFORE this migration exists, against the
+    // live (already-standardized) codebase - it auto-created a SEPARATE,
+    // new-format Customer for this number, since it couldn't find the
+    // legacy old-format one. Clean that artifact up so the test starts
+    // from exactly the single-legacy-customer state this migration must
+    // handle correctly, then re-point the order back at the legacy doc.
+    await Customer.deleteOne({ normalizedPhone: "+9647790000011" });
+    await Order.updateOne({ _id: result.order._id }, { $set: { "customer.phone": "07790000011", customerRef: null } });
+
+    execFileSync(process.execPath, [scriptPath, "--apply"], { env });
+
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647790000011" }), 1);
+    const customer = await Customer.findOne({ normalizedPhone: "+9647790000011" });
+    assert.equal(customer.totalOrders, 1);
+    const order = await Order.findById(result.order._id);
+    assert.equal(String(order.customerRef), String(customer._id));
+  });
+
+  await t.test("Migration dry-run reports phone-reformat counts without writing, and detects a genuine duplicate-identity conflict", async () => {
+    const env = { ...process.env, MONGODB_URL: `mongodb://127.0.0.1:${port}/sfs_customers_test?replicaSet=sfsCustomersTest` };
+    const scriptPath = require.resolve("../scripts/migrate-customers.js");
+    const parseSummary = (output) => ({
+      conflicts: Number(output.match(/Customer identity conflicts detected[^:]*: (\d+)/)[1]),
+    });
+
+    const before = parseSummary(execFileSync(process.execPath, [scriptPath], { env }).toString());
+
+    // Two separate Customer documents that both normalize to the SAME
+    // real-world number - a genuine duplicate-identity conflict that must
+    // never be silently merged.
+    await Customer.create({ normalizedPhone: "07790000099", name: "Conflict A", governorate: "بغداد", city: "الكرخ" });
+    await Customer.create({ normalizedPhone: "+9647790000099", name: "Conflict B", governorate: "بغداد", city: "الكرخ" });
+
+    const dryOutput = execFileSync(process.execPath, [scriptPath], { env }).toString();
+    const after = parseSummary(dryOutput);
+    assert.equal(after.conflicts, before.conflicts + 1);
+
+    // Still a dry run - neither conflicting document was touched.
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "07790000099" }), 1);
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647790000099" }), 1);
+
+    // Even in --apply mode, a conflicted pair is left untouched rather
+    // than guessed at - both documents still exist afterward, unmerged.
+    execFileSync(process.execPath, [scriptPath, "--apply"], { env });
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "07790000099" }), 1);
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "+9647790000099" }), 1);
+  });
 });
