@@ -20,8 +20,11 @@ const Orders = lazy(() =>
     import("./pages/Orders").then((m) => ({ default: m.OrderDetail })),
   );
 const Customers = lazy(() =>
-  import("./pages/Customers").then((m) => ({ default: m.Customers })),
-);
+    import("./pages/Customers").then((m) => ({ default: m.Customers })),
+  ),
+  CustomerDetail = lazy(() =>
+    import("./pages/CustomerDetail").then((m) => ({ default: m.CustomerDetail })),
+  );
 const Products = lazy(() =>
     import("./pages/Products").then((m) => ({ default: m.Products })),
   ),
@@ -119,6 +122,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
                   <Route path="orders/:id/edit" element={<OrderForm />} />
                   <Route path="orders/:id" element={<OrderDetail />} />
                   <Route path="customers" element={<Customers />} />
+                  <Route path="customers/:id" element={<CustomerDetail />} />
                   <Route path="products" element={<Products />} />
                   <Route path="products/:id" element={<ProductDetail />} />
                   <Route path="inventory" element={<Inventory />} />
