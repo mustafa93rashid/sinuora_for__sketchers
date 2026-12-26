@@ -607,7 +607,7 @@ const recomputeCustomerStats = async ({ customerId, session }) => {
                 returnedOrders: {
                   $sum: { $cond: [{ $in: ["$status", RETURNED_STATUSES] }, 1, 0] },
                 },
-                merchandiseAmount: { $sum: { $subtract: ["$deliveredAmount", "$returnedAmount"] } },
+                merchandiseAmount: { $sum: "$deliveredAmount" },
                 discountTotal: {
                   $sum: { $cond: [{ $in: ["$status", COMPLETED_STATUSES] }, "$discount", 0] },
                 },
@@ -628,7 +628,7 @@ const recomputeCustomerStats = async ({ customerId, session }) => {
             {
               $group: {
                 _id: null,
-                value: { $sum: { $subtract: ["$items.deliveredQuantity", "$items.returnedQuantity"] } },
+                value: { $sum: "$items.deliveredQuantity" },
               },
             },
           ],

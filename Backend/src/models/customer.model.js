@@ -69,8 +69,10 @@ const customerSchema = new mongoose.Schema(
 );
 
 // ==================== Customer Indexes ====================
+// normalizedPhone's unique index is already created by `unique: true` on
+// the field itself above - an extra schema.index() call here would just
+// be a duplicate (and Mongoose warns about exactly that).
 
-customerSchema.index({ normalizedPhone: 1 }, { unique: true });
 customerSchema.index({ lastPurchaseAt: -1 });
 customerSchema.index({ netUnits: -1 });
 customerSchema.index({ merchandiseAmount: -1 });

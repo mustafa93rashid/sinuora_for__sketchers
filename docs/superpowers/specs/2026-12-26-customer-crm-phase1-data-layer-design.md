@@ -42,8 +42,8 @@ The full CRM request (navigation, stats cards, segmentation tabs, list/table, pr
 | `completedOrders` | Count of orders with status `Delivered` or `Partially Returned` (i.e. the delivery leg completed, regardless of a later partial return). |
 | `cancelledOrders` | Count of orders with status `Cancelled`. |
 | `returnedOrders` | Count of orders with status `Returned` or `Partially Returned` (any return occurred — may overlap with `completedOrders`, since those are different dimensions). |
-| `netUnits` | `Σ(item.deliveredQuantity − item.returnedQuantity)` across all the customer's order items. |
-| `merchandiseAmount` | `Σ(order.deliveredAmount − order.returnedAmount)` across all the customer's orders — gross of discount, consistent with how `order.deliveredAmount`/`returnedAmount` already work (discount is a top-level deduction applied to `totalAmount`, never distributed per item — see `calculateTotals`/`calculateFollowUpAmounts` in `order.helper.js`). |
+| `netUnits` | `Σ(item.deliveredQuantity)` across all the customer's order items. `deliveredQuantity` is already net of every return against that item by construction (`deliverOrder` sets it to `dispatchedQuantity − returnedQuantity` at delivery time; `returnOrderItems` decrements it further for any post-delivery return) — subtracting `returnedQuantity` again would double-count the return. |
+| `merchandiseAmount` | `Σ(order.deliveredAmount)` across all the customer's orders — `deliveredAmount` is derived from the already-net `deliveredQuantity` above (`calculateFollowUpAmounts`), so it's already net of returns too. Gross of discount, consistent with how discount already works (a top-level deduction applied to `totalAmount`, never distributed per item — see `calculateTotals` in `order.helper.js`). |
 | `discountTotal` | `Σ(order.discount)` for orders with `completedOrders`-qualifying status (`Delivered`/`Partially Returned`). Tracked as its own stat rather than invented as a per-item distribution, so discount is accounted for without duplicating or reinterpreting the existing discount logic. |
 | `deliveryFeeTotal` | `Σ(order.deliveryFee)` across orders that actually dispatched (status ever reached `Out For Delivery` or later). |
 | `firstPurchaseAt`, `lastPurchaseAt` | Derived from delivered orders' `completedAt`. |
@@ -125,8 +125,8 @@ This is what makes "changing the customer's name or username must not create a d
 
 Runs an aggregation scoped to `{ customerRef: customerId }` against `Order` — indexed, cheap (one customer's orders, never a collection scan):
 
-- `netUnits = Σ(item.deliveredQuantity − item.returnedQuantity)` over all items in all the customer's orders.
-- `merchandiseAmount = Σ(order.deliveredAmount − order.returnedAmount)`.
+- `netUnits = Σ(item.deliveredQuantity)` over all items in all the customer's orders (already net of returns — see §2).
+- `merchandiseAmount = Σ(order.deliveredAmount)` (already net of returns — see §2).
 - `discountTotal = Σ(order.discount)` for orders with status `Delivered`/`Partially Returned`.
 - `deliveryFeeTotal = Σ(order.deliveryFee)` for orders where `dispatchedAt` is set.
 - `totalOrders` / `completedOrders` / `cancelledOrders` / `returnedOrders` via status `$group`/`$cond` counts, per the definitions in §2.

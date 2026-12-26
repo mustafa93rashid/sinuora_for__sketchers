@@ -122,6 +122,15 @@ const findOrCreateCustomer = async ({
 const COMPLETED_STATUSES = ["Delivered", "Partially Returned"];
 const RETURNED_STATUSES = ["Returned", "Partially Returned"];
 
+// item.deliveredQuantity is already net of every return against that item
+// (order.helper.js's deliverOrder sets it to dispatchedQuantity minus
+// whatever was already returned pre-delivery; returnOrderItems decrements
+// it further for any post-delivery return) - so is order.deliveredAmount,
+// which is derived from it (calculateFollowUpAmounts). Subtracting
+// returnedQuantity/returnedAmount again here would double-count the
+// return. netUnits/merchandiseAmount below intentionally read
+// deliveredQuantity/deliveredAmount alone.
+
 const recomputeCustomerStats = async ({ customerId, session }) => {
   const [result] = await Order.aggregate(
     [
@@ -142,7 +151,7 @@ const recomputeCustomerStats = async ({ customerId, session }) => {
                 returnedOrders: {
                   $sum: { $cond: [{ $in: ["$status", RETURNED_STATUSES] }, 1, 0] },
                 },
-                merchandiseAmount: { $sum: { $subtract: ["$deliveredAmount", "$returnedAmount"] } },
+                merchandiseAmount: { $sum: "$deliveredAmount" },
                 discountTotal: {
                   $sum: { $cond: [{ $in: ["$status", COMPLETED_STATUSES] }, "$discount", 0] },
                 },
@@ -163,7 +172,7 @@ const recomputeCustomerStats = async ({ customerId, session }) => {
             {
               $group: {
                 _id: null,
-                value: { $sum: { $subtract: ["$items.deliveredQuantity", "$items.returnedQuantity"] } },
+                value: { $sum: "$items.deliveredQuantity" },
               },
             },
           ],

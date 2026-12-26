@@ -1,0 +1,299 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn, execFileSync } = require("node:child_process");
+const { mkdtempSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+const { once } = require("node:events");
+const net = require("node:net");
+const mongoose = require("mongoose");
+const { MongoClient } = require("mongodb");
+const Order = require("../src/models/order.model");
+const Customer = require("../src/models/customer.model");
+const CustomerHistory = require("../src/models/customerHistory.model");
+const History = require("../src/models/orderStatusHistory.model");
+const Return = require("../src/models/orderReturn.model");
+const Product = require("../src/models/product.model");
+const Variant = require("../src/models/productVariant.model");
+const Movement = require("../src/models/inventoryTransaction.model");
+const helper = require("../src/helpers/order.helper");
+const customerHelper = require("../src/helpers/customer.helper");
+const alwaseetService = require("../src/services/alwaseet.service");
+
+process.env.ALWASEET_USERNAME ||= "test-user";
+process.env.ALWASEET_PASSWORD ||= "test-pass";
+
+test("Customer data layer on an isolated MongoDB replica set", { skip: !process.env.MONGOD_BINARY, timeout: 120000 }, async (t) => {
+  const portServer = net.createServer().listen(0, "127.0.0.1");
+  await once(portServer, "listening");
+  const port = portServer.address().port;
+  await new Promise((resolve) => portServer.close(resolve));
+  const dataPath = mkdtempSync(join(tmpdir(), "sfs-customers-tests-"));
+  const processHandle = spawn(process.env.MONGOD_BINARY, ["--dbpath", dataPath, "--port", String(port), "--bind_ip", "127.0.0.1", "--replSet", "sfsCustomersTest", "--logpath", join(dataPath, "mongo.log")], { windowsHide: true, stdio: "ignore" });
+  t.after(async () => {
+    await mongoose.disconnect();
+    if (processHandle.exitCode === null) {
+      const exited = once(processHandle, "exit");
+      processHandle.kill();
+      await exited;
+    }
+  });
+  const bootstrap = new MongoClient(`mongodb://127.0.0.1:${port}/?directConnection=true`, { serverSelectionTimeoutMS: 15000 });
+  await bootstrap.connect();
+  await bootstrap.db("admin").command({ replSetInitiate: { _id: "sfsCustomersTest", members: [{ _id: 0, host: `127.0.0.1:${port}` }] } });
+  await bootstrap.close();
+  await mongoose.connect(`mongodb://127.0.0.1:${port}/sfs_customers_test?replicaSet=sfsCustomersTest`, { serverSelectionTimeoutMS: 20000 });
+  for (const model of [Order, Customer, CustomerHistory, Return, History, Product, Variant, Movement]) { await model.init(); await model.createIndexes(); }
+
+  const seller = { _id: new mongoose.Types.ObjectId(), role: "saler" };
+  const other = { _id: new mongoose.Types.ObjectId(), role: "saler" };
+  const followUp = { _id: new mongoose.Types.ObjectId(), role: "follow-up" };
+  const admin = { _id: new mongoose.Types.ObjectId(), role: "superadmin" };
+  const product = await Product.create({ name: "Test shoe", modelCode: "TEST", createdBy: admin._id });
+  let sequence = 0;
+  const variant = (stock) => { const n = ++sequence; return Variant.create({ product: product._id, color: `color-${n}`, size: 38, sku: `TEST-SKU-${n}`, stockQuantity: stock }); };
+  const bodyFor = (phone, v, overrides = {}) => ({
+    customer: { name: "Test Customer", phone, instagramUsername: "", governorate: "بغداد", city: "الكرخ", nearestLandmark: "Test landmark", ...overrides },
+    items: [{ variant: String(v._id), quantity: 1, unitPrice: 100 }],
+    regionId: "3146",
+  });
+  const create = (value, key, user = seller) => helper.createOrder({ user, body: value, key });
+
+  const originalGetRegions = alwaseetService.getRegions;
+  const originalGetPackageSizes = alwaseetService.getPackageSizes;
+  alwaseetService.getRegions = async () => [{ id: "3146", region_name: "مركز" }];
+  alwaseetService.getPackageSizes = async () => [{ id: "1", size: "عادي" }];
+  t.after(() => {
+    alwaseetService.getRegions = originalGetRegions;
+    alwaseetService.getPackageSizes = originalGetPackageSizes;
+  });
+
+  await t.test("First order for a phone number creates a Customer and links it", async () => {
+    const v = await variant(3);
+    const result = await create(bodyFor("07701111111", v), "cust-create-001");
+    const order = await Order.findById(result.order._id);
+    assert.ok(order.customerRef);
+    const customer = await Customer.findById(order.customerRef);
+    assert.equal(customer.normalizedPhone, "07701111111");
+    assert.equal(customer.name, "Test Customer");
+    assert.equal(customer.totalOrders, 1);
+    assert.equal(customer.loyaltyTier, "potential");
+  });
+
+  await t.test("Second order for the same phone links to the existing customer, not a new one", async () => {
+    const v = await variant(3);
+    const first = await create(bodyFor("07702222222", v), "cust-create-002a");
+    const v2 = await variant(3);
+    const second = await create(bodyFor("07702222222", v2), "cust-create-002b");
+    const orderA = await Order.findById(first.order._id);
+    const orderB = await Order.findById(second.order._id);
+    assert.equal(String(orderA.customerRef), String(orderB.customerRef));
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "07702222222" }), 1);
+    assert.equal((await Customer.findById(orderA.customerRef)).totalOrders, 2);
+  });
+
+  await t.test("Concurrent order creation with the same new phone creates exactly one customer", async () => {
+    const vA = await variant(3);
+    const vB = await variant(3);
+    await Promise.all([
+      create(bodyFor("07703333333", vA), "cust-concurrent-a", seller),
+      create(bodyFor("07703333333", vB), "cust-concurrent-b", other),
+    ]);
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "07703333333" }), 1);
+    const customer = await Customer.findOne({ normalizedPhone: "07703333333" });
+    assert.equal(customer.totalOrders, 2);
+  });
+
+  await t.test("Changing the customer's name on a later order updates the profile without creating a duplicate, and logs history", async () => {
+    const v = await variant(3);
+    const first = await create(bodyFor("07704444444", v), "cust-name-a");
+    const orderA = await Order.findById(first.order._id);
+    const beforeCustomer = await Customer.findById(orderA.customerRef);
+    assert.equal(beforeCustomer.name, "Test Customer");
+
+    const v2 = await variant(3);
+    await create(bodyFor("07704444444", v2, { name: "Renamed Customer" }), "cust-name-b");
+
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "07704444444" }), 1);
+    const afterCustomer = await Customer.findById(orderA.customerRef);
+    assert.equal(afterCustomer.name, "Renamed Customer");
+    const historyEntries = await CustomerHistory.find({ customer: afterCustomer._id });
+    assert.ok(historyEntries.some((entry) => entry.changes.some((c) => c.field === "name" && c.to === "Renamed Customer")));
+  });
+
+  await t.test("A blank field on a new order never erases existing profile data", async () => {
+    const v = await variant(3);
+    await create(bodyFor("07705555555", v, { nearestLandmark: "Original Landmark" }), "cust-blank-a");
+
+    // orderInput.helper.js requires nearestLandmark to be non-empty for a
+    // real order, so this test targets customer.helper.js's own
+    // non-destructive rule directly rather than going through createOrder.
+    const session = await mongoose.startSession();
+    await session.withTransaction(async () => {
+      await customerHelper.findOrCreateCustomer({
+        phone: "07705555555",
+        name: "Test Customer",
+        username: "",
+        secondaryPhone: "",
+        governorate: "بغداد",
+        city: "الكرخ",
+        nearestLandmark: "",
+        changedBy: seller._id,
+        session,
+      });
+    });
+    await session.endSession();
+
+    const customer = await Customer.findOne({ normalizedPhone: "07705555555" });
+    assert.equal(customer.nearestLandmark, "Original Landmark");
+  });
+
+  await t.test("Stats recompute correctly across deliver, partial return, and order-level amounts", async () => {
+    const v = await variant(5);
+    const result = await create({ ...bodyFor("07706666666", v), items: [{ variant: String(v._id), quantity: 2, unitPrice: 100 }] }, "cust-stats-a");
+    const orderId = String(result.order._id);
+
+    await helper.startPreparing({ user: admin, id: orderId });
+    await helper.markPrepared({ user: admin, id: orderId });
+    await helper.dispatchOrder({ user: admin, id: orderId });
+    await helper.deliverOrder({ user: followUp, id: orderId });
+
+    let customer = await Customer.findOne({ normalizedPhone: "07706666666" });
+    assert.equal(customer.netUnits, 2);
+    assert.equal(customer.merchandiseAmount, 200);
+    assert.equal(customer.completedOrders, 1);
+    assert.equal(customer.loyaltyTier, "repeat");
+
+    const order = await Order.findById(orderId);
+    await helper.returnOrderItems({
+      user: followUp,
+      id: orderId,
+      body: { items: [{ orderItem: String(order.items[0]._id), quantity: 1 }], reason: "CHANGED_MIND", note: "" },
+      key: "cust-stats-return-a",
+    });
+
+    customer = await Customer.findOne({ normalizedPhone: "07706666666" });
+    assert.equal(customer.netUnits, 1);
+    assert.equal(customer.merchandiseAmount, 100);
+    assert.equal(customer.returnedOrders, 1);
+    assert.equal(customer.loyaltyTier, "new");
+  });
+
+  await t.test("Cancelling an order keeps it out of completed stats", async () => {
+    const v = await variant(3);
+    const result = await create(bodyFor("07707777777", v), "cust-cancel-a");
+    await helper.cancelOrder({ user: seller, id: result.order._id, body: { reason: "Customer changed mind" } });
+    const customer = await Customer.findOne({ normalizedPhone: "07707777777" });
+    assert.equal(customer.totalOrders, 1);
+    assert.equal(customer.cancelledOrders, 1);
+    assert.equal(customer.netUnits, 0);
+    assert.equal(customer.loyaltyTier, "potential");
+  });
+
+  await t.test("Reverting a delivery (revertToShipped) removes the delivered units from stats", async () => {
+    const v = await variant(5);
+    const result = await create(bodyFor("07708888888", v), "cust-revert-a");
+    const orderId = result.order._id;
+    await helper.startPreparing({ user: admin, id: orderId });
+    await helper.markPrepared({ user: admin, id: orderId });
+    await helper.dispatchOrder({ user: admin, id: orderId });
+    await helper.deliverOrder({ user: followUp, id: orderId });
+
+    let customer = await Customer.findOne({ normalizedPhone: "07708888888" });
+    assert.equal(customer.netUnits, 1);
+
+    await helper.revertToShipped({ user: admin, id: orderId });
+
+    customer = await Customer.findOne({ normalizedPhone: "07708888888" });
+    assert.equal(customer.netUnits, 0);
+    assert.equal(customer.completedOrders, 0);
+  });
+
+  await t.test("Editing an order's phone to a different number re-links and recomputes both customers", async () => {
+    const v = await variant(3);
+    const result = await create(bodyFor("07709999999", v), "cust-edit-a");
+    const orderId = result.order._id;
+
+    await helper.updateOrder({
+      user: seller,
+      id: orderId,
+      body: { customer: { name: "Test Customer", phone: "07700000001", instagramUsername: "", governorate: "بغداد", city: "الكرخ", nearestLandmark: "Test landmark" } },
+    });
+
+    const order = await Order.findById(orderId);
+    const oldCustomer = await Customer.findOne({ normalizedPhone: "07709999999" });
+    const newCustomer = await Customer.findOne({ normalizedPhone: "07700000001" });
+    assert.equal(String(order.customerRef), String(newCustomer._id));
+    assert.equal(oldCustomer.totalOrders, 0);
+    assert.equal(newCustomer.totalOrders, 1);
+  });
+
+  await t.test("Concurrent stats-affecting mutations against the same customer both land correctly", async () => {
+    const vA = await variant(5);
+    const vB = await variant(5);
+    const orderA = await create(bodyFor("07701010101", vA), "cust-race-a");
+    const orderB = await create(bodyFor("07701010101", vB), "cust-race-b");
+
+    for (const id of [orderA.order._id, orderB.order._id]) {
+      await helper.startPreparing({ user: admin, id });
+      await helper.markPrepared({ user: admin, id });
+      await helper.dispatchOrder({ user: admin, id });
+    }
+
+    // Deliver both orders for the same customer concurrently - each
+    // recomputeCustomerStats call runs in its own transaction against the
+    // same Customer document; MongoDB's write-conflict retry (already
+    // relied on elsewhere via runTransaction) must serialize them without
+    // a lost update.
+    await Promise.all([
+      helper.deliverOrder({ user: followUp, id: orderA.order._id }),
+      helper.deliverOrder({ user: followUp, id: orderB.order._id }),
+    ]);
+
+    const customer = await Customer.findOne({ normalizedPhone: "07701010101" });
+    assert.equal(customer.totalOrders, 2);
+    assert.equal(customer.completedOrders, 2);
+    assert.equal(customer.netUnits, 2);
+    assert.equal(customer.merchandiseAmount, 200);
+  });
+
+  await t.test("Instagram-only order (no phone) never creates a customer", async () => {
+    // orderInput.helper.js requires phone for a real order - this
+    // exercises findOrCreateCustomer's null-return path directly, matching
+    // how the migration script will skip these historical rows.
+    const session = await mongoose.startSession();
+    let returned;
+    await session.withTransaction(async () => {
+      returned = await customerHelper.findOrCreateCustomer({ phone: "", name: "No Phone", username: "no_phone_customer", session });
+    });
+    await session.endSession();
+    assert.equal(returned, null);
+  });
+
+  await t.test("Migration script is idempotent and dry-run makes no writes", async () => {
+    const v = await variant(3);
+    await create(bodyFor("07701212121", v, { name: "Migration Target" }), "cust-migrate-a");
+    await Order.updateOne({ "customer.phone": "07701212121" }, { $set: { customerRef: null } });
+    await Customer.deleteOne({ normalizedPhone: "07701212121" });
+
+    const env = { ...process.env, MONGODB_URL: `mongodb://127.0.0.1:${port}/sfs_customers_test?replicaSet=sfsCustomersTest` };
+    const scriptPath = require.resolve("../scripts/migrate-customers.js");
+
+    // Dry run: no writes.
+    execFileSync(process.execPath, [scriptPath], { env });
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "07701212121" }), 0);
+
+    // Apply: creates the customer and links the order.
+    execFileSync(process.execPath, [scriptPath, "--apply"], { env });
+    const customer = await Customer.findOne({ normalizedPhone: "07701212121" });
+    assert.ok(customer);
+    assert.equal(customer.totalOrders, 1);
+    const order = await Order.findOne({ "customer.phone": "07701212121" });
+    assert.equal(String(order.customerRef), String(customer._id));
+
+    // Re-running --apply is idempotent: same customer, same counts.
+    execFileSync(process.execPath, [scriptPath, "--apply"], { env });
+    assert.equal(await Customer.countDocuments({ normalizedPhone: "07701212121" }), 1);
+    assert.equal((await Customer.findById(customer._id)).totalOrders, 1);
+  });
+});
