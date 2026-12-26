@@ -277,8 +277,14 @@ const buildCustomerMatch = ({
 
 const SORT_FIELDS = { netUnits: "netUnits", merchandiseAmount: "merchandiseAmount", totalOrders: "totalOrders", lastPurchaseAt: "lastPurchaseAt" };
 
-const buildCustomerSort = ({ sortBy, sortOrder } = {}) => {
-  const field = SORT_FIELDS[sortBy] ?? "createdAt";
+// Sorting by a financial field would leak its relative ordering (who has
+// more/less) even though the field itself is stripped from the response
+// body by redactCustomerFinancials - a side-channel. A caller without
+// canViewFinancials requesting one of FINANCIAL_CUSTOMER_FIELDS silently
+// falls back to createdAt instead of being granted the ordering.
+const buildCustomerSort = ({ sortBy, sortOrder } = {}, canViewFinancials = true) => {
+  const requestsFinancialSort = FINANCIAL_CUSTOMER_FIELDS.includes(SORT_FIELDS[sortBy]);
+  const field = (!canViewFinancials && requestsFinancialSort) ? "createdAt" : (SORT_FIELDS[sortBy] ?? "createdAt");
   const direction = sortOrder === "asc" ? 1 : -1;
   return { [field]: direction, _id: direction };
 };
@@ -375,6 +381,46 @@ const getCustomerStats = async ({ canViewFinancials }) => {
   };
 };
 
+// ==================== Purchase Preferences ====================
+// Most-purchased sizes/colors/models, ranked by summed deliveredQuantity
+// (already net of returns - see recomputeCustomerStats's comment above).
+// Scoped to one customer's orders, never a collection-wide aggregation.
+
+const getCustomerPreferences = async (customerId) => {
+  const [result] = await Order.aggregate([
+    { $match: { customerRef: new mongoose.Types.ObjectId(customerId) } },
+    { $unwind: "$items" },
+    { $match: { "items.deliveredQuantity": { $gt: 0 } } },
+    {
+      $facet: {
+        sizes: [
+          { $group: { _id: "$items.productSnapshot.size", count: { $sum: "$items.deliveredQuantity" } } },
+          { $sort: { count: -1 } },
+          { $limit: 3 },
+        ],
+        colors: [
+          { $group: { _id: "$items.productSnapshot.color", count: { $sum: "$items.deliveredQuantity" } } },
+          { $sort: { count: -1 } },
+          { $limit: 3 },
+        ],
+        models: [
+          { $group: { _id: "$items.productSnapshot.name", count: { $sum: "$items.deliveredQuantity" } } },
+          { $sort: { count: -1 } },
+          { $limit: 3 },
+        ],
+      },
+    },
+  ]);
+
+  const top = (rows) => rows.map((row) => ({ value: row._id, count: row.count }));
+
+  return {
+    sizes: top(result?.sizes ?? []),
+    colors: top(result?.colors ?? []),
+    models: top(result?.models ?? []),
+  };
+};
+
 module.exports = {
   findOrCreateCustomer,
   recomputeCustomerStats,
@@ -383,4 +429,5 @@ module.exports = {
   buildCustomerSort,
   redactCustomerFinancials,
   getCustomerStats,
+  getCustomerPreferences,
 };

@@ -61,8 +61,12 @@ const buildCustomerMatch = ({ search, governorate, city, loyaltyTier, segment, r
 
 const SORT_FIELDS = { netUnits: "netUnits", merchandiseAmount: "merchandiseAmount", totalOrders: "totalOrders", lastPurchaseAt: "lastPurchaseAt" };
 
-const buildCustomerSort = ({ sortBy, sortOrder } = {}) => {
-  const field = SORT_FIELDS[sortBy] ?? "createdAt";
+// Sorting by a financial field would leak its relative ordering even
+// though the field itself is stripped from the response body - a caller
+// without canViewFinancials requesting one falls back to createdAt.
+const buildCustomerSort = ({ sortBy, sortOrder } = {}, canViewFinancials = true) => {
+  const requestsFinancialSort = FINANCIAL_CUSTOMER_FIELDS.includes(SORT_FIELDS[sortBy]);
+  const field = (!canViewFinancials && requestsFinancialSort) ? "createdAt" : (SORT_FIELDS[sortBy] ?? "createdAt");
   const direction = sortOrder === "asc" ? 1 : -1;
   return { [field]: direction, _id: direction };
 };
@@ -346,10 +350,10 @@ const { buildPagination, buildPaginationResponse } = require("../helpers/paginat
 class CustomerController {
   getCustomers = async (req, res) => {
     const { page = 1, limit = 20, sortBy, sortOrder, ...filters } = req.validatedQuery || req.query;
-    const match = customerHelper.buildCustomerMatch(filters);
-    const sort = customerHelper.buildCustomerSort({ sortBy, sortOrder });
-    const { skip } = buildPagination(page, limit);
     const canViewFinancials = orderHelper.canViewFinancials(req.user);
+    const match = customerHelper.buildCustomerMatch(filters);
+    const sort = customerHelper.buildCustomerSort({ sortBy, sortOrder }, canViewFinancials);
+    const { skip } = buildPagination(page, limit);
 
     const [customers, total] = await Promise.all([
       Customer.find(match).sort(sort).skip(skip).limit(Number(limit)).lean(),

@@ -55,6 +55,14 @@ test("buildCustomerSort", async (t) => {
     assert.deepEqual(buildCustomerSort({ sortBy: "totalOrders" }), { totalOrders: -1, _id: -1 });
     assert.deepEqual(buildCustomerSort({ sortBy: "lastPurchaseAt" }), { lastPurchaseAt: -1, _id: -1 });
   });
+
+  await t.test("a caller without canViewFinancials sorting by a financial field falls back to createdAt (no ordering side-channel)", () => {
+    assert.deepEqual(buildCustomerSort({ sortBy: "merchandiseAmount" }, false), { createdAt: -1, _id: -1 });
+    // Non-financial sort fields are unaffected for the same caller.
+    assert.deepEqual(buildCustomerSort({ sortBy: "netUnits" }, false), { netUnits: -1, _id: -1 });
+    // A privileged caller keeps the financial sort.
+    assert.deepEqual(buildCustomerSort({ sortBy: "merchandiseAmount" }, true), { merchandiseAmount: -1, _id: -1 });
+  });
 });
 
 test("redactCustomerFinancials", async (t) => {

@@ -295,6 +295,36 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     assert.equal(followUpStats.overview.totalCustomers, after.overview.totalCustomers);
   });
 
+  await t.test("getCustomerPreferences ranks sizes/colors/models by summed delivered quantity", async () => {
+    const vA = await variant(5); // quantity 3 delivered
+    const vB = await variant(5); // quantity 2 delivered
+    const vC = await variant(5); // quantity 1 delivered
+
+    const resultA = await create({ ...bodyFor("07730000001", vA), items: [{ variant: String(vA._id), quantity: 3, unitPrice: 50 }] }, "pref-order-a");
+    const resultB = await create({ ...bodyFor("07730000001", vB), items: [{ variant: String(vB._id), quantity: 2, unitPrice: 50 }] }, "pref-order-b");
+    const resultC = await create({ ...bodyFor("07730000001", vC), items: [{ variant: String(vC._id), quantity: 1, unitPrice: 50 }] }, "pref-order-c");
+
+    for (const result of [resultA, resultB, resultC]) {
+      const id = String(result.order._id);
+      await helper.startPreparing({ user: admin, id });
+      await helper.markPrepared({ user: admin, id });
+      await helper.dispatchOrder({ user: admin, id });
+      await helper.deliverOrder({ user: followUp, id });
+    }
+
+    const customer = await Customer.findOne({ normalizedPhone: "07730000001" });
+    const preferences = await customerHelper.getCustomerPreferences(customer._id);
+
+    assert.deepEqual(preferences.colors.map((c) => c.value), [vA.color, vB.color, vC.color]);
+    assert.deepEqual(preferences.colors.map((c) => c.count), [3, 2, 1]);
+    // Every variant shares size 38 and the same product name - ranking
+    // collapses to one entry each, still correctly summed to 6 total units.
+    assert.equal(preferences.sizes.length, 1);
+    assert.equal(preferences.sizes[0].count, 6);
+    assert.equal(preferences.models.length, 1);
+    assert.equal(preferences.models[0].count, 6);
+  });
+
   await t.test("Instagram-only order (no phone) never creates a customer", async () => {
     // orderInput.helper.js requires phone for a real order - this
     // exercises findOrCreateCustomer's null-return path directly, matching
