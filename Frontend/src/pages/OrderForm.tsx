@@ -344,6 +344,7 @@ export default function OrderForm() {
   });
   const mapping = shippingMapping.data?.data.mapping;
   const supported = mapping?.supported ?? false;
+  const mappingLoading = !!governorate && shippingMapping.isPending;
   const regions = useQuery({
     queryKey: ["alwaseet", "regions", mapping?.cityId],
     queryFn: () =>
@@ -568,6 +569,8 @@ export default function OrderForm() {
             </option>
           ))}
         </select>
+      ) : name === "city" && governorate && mappingLoading ? (
+        <Loading />
       ) : name === "city" && governorate && supported ? (
         regions.isPending ? (
           <Loading />
@@ -611,13 +614,13 @@ export default function OrderForm() {
           placeholder={
             name === "nearestLandmark"
               ? "مثال: بالقرب من جامع الرحمن"
-              : name === "city" && governorate && !supported
+              : name === "city" && governorate && !mappingLoading && !supported
                 ? "لا تدعم شركة الوسيط هذه المحافظة - أدخل المدينة يدويًا"
                 : label
           }
         />
       )}
-      {name === "city" && governorate && !supported && (
+      {name === "city" && governorate && !mappingLoading && !supported && (
         <small className={"text-[#af8131]"}>
           لا تدعم شركة الوسيط محافظة «{governorate}» حاليًا - أدخل المدينة يدويًا.
         </small>
