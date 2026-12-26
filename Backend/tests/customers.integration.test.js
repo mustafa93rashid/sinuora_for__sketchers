@@ -383,6 +383,76 @@ test("Customer data layer on an isolated MongoDB replica set", { skip: !process.
     assert.equal(afterBlank.nearestLandmark, null);
   });
 
+  await t.test("Creating an order for a supported governorate stores the validated Al-Waseet city/region ids on the Customer", async () => {
+    const v = await variant(3);
+    await create(bodyFor("07750000001", v), "alwaseet-ids-a");
+    const customer = await Customer.findOne({ normalizedPhone: "07750000001" });
+    assert.equal(customer.alwaseetCityId, "1");
+    assert.equal(customer.alwaseetCityName, "بغداد");
+    assert.equal(customer.alwaseetRegionId, "3146");
+    assert.equal(customer.alwaseetRegionName, "مركز");
+  });
+
+  await t.test("Creating an order for an unsupported governorate (حلبجة) leaves the Al-Waseet ids null", async () => {
+    const v = await variant(3);
+    await create(bodyFor("07750000002", v, { governorate: "حلبجة" }), "alwaseet-ids-b");
+    const customer = await Customer.findOne({ normalizedPhone: "07750000002" });
+    assert.equal(customer.alwaseetCityId, null);
+    assert.equal(customer.alwaseetCityName, null);
+    assert.equal(customer.alwaseetRegionId, null);
+    assert.equal(customer.alwaseetRegionName, null);
+  });
+
+  await t.test("Editing an order to a different supported governorate re-syncs the Customer's city id (never stale)", async () => {
+    const v = await variant(3);
+    const result = await create(bodyFor("07750000003", v), "alwaseet-ids-c");
+    const orderId = String(result.order._id);
+
+    await helper.updateOrder({
+      user: seller,
+      id: orderId,
+      body: {
+        customer: { name: "Test Customer", phone: "07750000003", instagramUsername: "", governorate: "كربلاء", city: "المركز", nearestLandmark: "Test landmark" },
+        regionId: "3146",
+      },
+    });
+
+    const customer = await Customer.findOne({ normalizedPhone: "07750000003" });
+    assert.equal(customer.alwaseetCityId, "2");
+    assert.equal(customer.alwaseetCityName, "كربلاء");
+    assert.equal(customer.alwaseetRegionId, "3146");
+  });
+
+  await t.test("An edit that doesn't touch the customer block leaves the stored Al-Waseet ids untouched", async () => {
+    const v = await variant(3);
+    const result = await create(bodyFor("07750000004", v), "alwaseet-ids-d");
+    const before = await Customer.findOne({ normalizedPhone: "07750000004" });
+
+    await helper.updateOrder({ user: seller, id: String(result.order._id), body: { notes: "just a note" } });
+
+    const after = await Customer.findOne({ normalizedPhone: "07750000004" });
+    assert.equal(after.alwaseetCityId, before.alwaseetCityId);
+    assert.equal(after.alwaseetRegionId, before.alwaseetRegionId);
+  });
+
+  await t.test("updateCustomerProfile clears the stored region (never carries it to a new city) when the governorate is manually edited", async () => {
+    const v = await variant(3);
+    await create(bodyFor("07750000005", v), "alwaseet-ids-e");
+    const customer = await Customer.findOne({ normalizedPhone: "07750000005" });
+    assert.equal(customer.alwaseetRegionId, "3146");
+
+    const updated = await customerHelper.updateCustomerProfile({
+      customerId: customer._id,
+      updates: { governorate: "كربلاء" },
+      changedBy: admin._id,
+    });
+
+    assert.equal(updated.alwaseetCityId, "2");
+    assert.equal(updated.alwaseetCityName, "كربلاء");
+    assert.equal(updated.alwaseetRegionId, null);
+    assert.equal(updated.alwaseetRegionName, null);
+  });
+
   await t.test("Instagram-only order (no phone) never creates a customer", async () => {
     // orderInput.helper.js requires phone for a real order - this
     // exercises findOrCreateCustomer's null-return path directly, matching

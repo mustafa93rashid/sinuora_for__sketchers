@@ -36,6 +36,20 @@ const customerSchema = new mongoose.Schema(
     // endpoint, never touched by order placement or findOrCreateCustomer.
     notes: { type: String, trim: true, maxlength: 2000, default: "" },
 
+    // ==================== Al-Waseet Location Identifiers ====================
+    // Official Al-Waseet city/region ids - distinct from the plain
+    // governorate/city labels above. Always kept in sync with the most
+    // recently RESOLVED shipping selection (never a guess - every value
+    // stored here was validated against the live Al-Waseet region list at
+    // the moment it was resolved, see order.helper.js's
+    // resolveShippingSelection). null for a customer whose governorate has
+    // no Al-Waseet mapping, or whose shipping has never been resolved yet
+    // (fully backward-compatible - nothing downstream requires these).
+    alwaseetCityId: { type: String, default: null },
+    alwaseetCityName: { type: String, default: null },
+    alwaseetRegionId: { type: String, default: null },
+    alwaseetRegionName: { type: String, default: null },
+
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

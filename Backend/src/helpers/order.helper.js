@@ -1045,6 +1045,7 @@ class OrderHelper {
           governorate: body.customer.governorate,
           city: body.customer.city,
           nearestLandmark: body.customer.nearestLandmark,
+          resolvedShipping,
           changedBy: user._id,
           session,
         });
@@ -1268,6 +1269,7 @@ class OrderHelper {
           governorate: body.customer.governorate,
           city: body.customer.city,
           nearestLandmark: body.customer.nearestLandmark,
+          resolvedShipping,
           changedBy: user._id,
           session,
         });

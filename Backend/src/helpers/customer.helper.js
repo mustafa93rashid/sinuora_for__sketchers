@@ -5,6 +5,7 @@ const Order = require("../models/order.model");
 const { normalizeIraqiPhone } = require("./customerPhone.helper");
 const { classify } = require("../config/customerLoyalty.config");
 const { buildSearchFilter } = require("./search.helper");
+const alwaseetMapping = require("./alwaseetMapping.helper");
 
 // ==================== Mutable Profile Fields ====================
 // Fields a new order's customer data is allowed to update on an existing
@@ -28,6 +29,33 @@ const normalizeProfileValue = (value) => {
 
 // ==================== Find Or Create Customer ====================
 
+// Always-synced (not logged to CustomerHistory, not subject to the
+// non-destructive merge rule below) - a stale region id from a previous
+// city is actively wrong, not just "missing", so it's overwritten/cleared
+// outright whenever a fresh resolution is actually provided. Every value
+// here was already validated server-side against the live Al-Waseet
+// region list at the moment it was resolved (resolveShippingSelection) -
+// this never introduces a new, unverified id.
+const shippingFieldsFrom = (resolvedShipping) => {
+  if (!resolvedShipping) return null;
+
+  if (!resolvedShipping.supported) {
+    return {
+      alwaseetCityId: null,
+      alwaseetCityName: null,
+      alwaseetRegionId: null,
+      alwaseetRegionName: null,
+    };
+  }
+
+  return {
+    alwaseetCityId: resolvedShipping.cityId,
+    alwaseetCityName: resolvedShipping.cityName,
+    alwaseetRegionId: resolvedShipping.regionId,
+    alwaseetRegionName: resolvedShipping.regionName,
+  };
+};
+
 const findOrCreateCustomer = async ({
   phone,
   name,
@@ -36,6 +64,7 @@ const findOrCreateCustomer = async ({
   governorate,
   city,
   nearestLandmark,
+  resolvedShipping,
   session,
   changedBy = null,
 }) => {
@@ -55,6 +84,8 @@ const findOrCreateCustomer = async ({
     nearestLandmark: normalizeProfileValue(nearestLandmark),
   };
 
+  const shippingFields = shippingFieldsFrom(resolvedShipping);
+
   // ==================== Atomic Upsert ====================
   // Race-safety comes from the unique index on normalizedPhone plus
   // MongoDB's transaction-level write-conflict retry, already relied on
@@ -68,6 +99,7 @@ const findOrCreateCustomer = async ({
         normalizedPhone: normalized,
         createdBy: changedBy,
         ...incoming,
+        ...(shippingFields ?? {}),
       },
     },
     { upsert: true, new: true, session }
@@ -91,24 +123,36 @@ const findOrCreateCustomer = async ({
     }
   }
 
-  if (changes.length > 0) {
+  // Shipping ids are synced unconditionally (when resolvedShipping was
+  // actually provided) regardless of whether any profile field above
+  // changed, and regardless of whether this customer was just newly
+  // created above (an upsert's $setOnInsert is silently ignored for an
+  // already-existing document, so an existing customer getting their
+  // first-ever resolved shipping still needs this $set to land).
+  if (shippingFields) {
+    Object.assign(update, shippingFields);
+  }
+
+  if (Object.keys(update).length > 0) {
     customer = await Customer.findByIdAndUpdate(
       customer._id,
       { $set: update },
       { new: true, session }
     );
 
-    await CustomerHistory.create(
-      [
-        {
-          customer: customer._id,
-          changedBy,
-          changes,
-          note: "تحديث تلقائي من بيانات طلب جديد",
-        },
-      ],
-      { session }
-    );
+    if (changes.length > 0) {
+      await CustomerHistory.create(
+        [
+          {
+            customer: customer._id,
+            changedBy,
+            changes,
+            note: "تحديث تلقائي من بيانات طلب جديد",
+          },
+        ],
+        { session }
+      );
+    }
   }
 
   return customer;
@@ -450,6 +494,21 @@ const updateCustomerProfile = async ({ customerId, updates, changedBy }) => {
       set[field] = newValue;
       changes.push({ field, from: oldValue, to: newValue });
     }
+  }
+
+  // A manually-edited governorate invalidates any stored Al-Waseet region
+  // id the same way an order-triggered governorate change does (see
+  // findOrCreateCustomer) - this edit path has no live region-selection UI
+  // to immediately supply a replacement, so the stale region is cleared
+  // rather than guessed. cityId/cityName are recomputed from the static
+  // governorate->city table (buildShippingMapping is pure, no network
+  // call) so they don't go stale either.
+  if ("governorate" in set) {
+    const mapping = alwaseetMapping.buildShippingMapping({ governorate: set.governorate });
+    set.alwaseetCityId = mapping.supported ? mapping.cityId : null;
+    set.alwaseetCityName = mapping.supported ? mapping.cityName : null;
+    set.alwaseetRegionId = null;
+    set.alwaseetRegionName = null;
   }
 
   if (changes.length === 0) return customer;
