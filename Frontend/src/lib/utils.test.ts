@@ -8,6 +8,7 @@ import {
   roleLabel,
   primaryImage,
   whatsappLink,
+  instagramDmLink,
 } from "./utils";
 import type { Order, OrderItem, Product, Variant } from "./types";
 
@@ -303,5 +304,23 @@ describe("whatsappLink", () => {
   });
   it("falls back to stripped digits unchanged when there's no leading 0", () => {
     expect(whatsappLink("9647701234567")).toBe("https://wa.me/9647701234567");
+  });
+});
+describe("instagramDmLink", () => {
+  it("builds an ig.me DM link from a bare username", () => {
+    expect(instagramDmLink("sinuora.shop")).toBe("https://ig.me/m/sinuora.shop");
+  });
+  it("strips a leading @ before building the link", () => {
+    expect(instagramDmLink("@sinuora.shop")).toBe("https://ig.me/m/sinuora.shop");
+  });
+  it("trims surrounding whitespace", () => {
+    expect(instagramDmLink("  sinuora.shop  ")).toBe("https://ig.me/m/sinuora.shop");
+  });
+  it("returns undefined for an undefined username", () => {
+    expect(instagramDmLink(undefined)).toBeUndefined();
+  });
+  it("returns undefined for an empty or whitespace-only username", () => {
+    expect(instagramDmLink("")).toBeUndefined();
+    expect(instagramDmLink("   ")).toBeUndefined();
   });
 });

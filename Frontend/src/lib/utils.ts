@@ -43,6 +43,13 @@ export const whatsappLink = (phone: string) => {
   const international = digits.startsWith("0") ? `964${digits.slice(1)}` : digits;
   return `https://wa.me/${international}`;
 };
+// ig.me's DM deep link takes a bare handle - no leading "@", no surrounding
+// whitespace. Returns undefined (rather than a broken link) when there's no
+// usable handle, so callers can disable the button instead of linking nowhere.
+export const instagramDmLink = (username?: string) => {
+  const handle = username?.trim().replace(/^@/, "");
+  return handle ? `https://ig.me/m/${handle}` : undefined;
+};
 export const available = (v: Variant) =>
   v.availableQuantity ?? v.stockQuantity - v.reservedQuantity;
 // Derived server-side from this variant's own incoming batches (section
