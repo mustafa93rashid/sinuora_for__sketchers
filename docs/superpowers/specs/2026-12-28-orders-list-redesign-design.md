@@ -17,7 +17,9 @@ Redesign the orders list in the Order Management page for a cleaner, more profes
 - Permission gating: `actionsFor(order, role, userId)` (`Frontend/src/lib/utils.ts:80`) returns `{ edit, ... }`; `RowActions` (line 447) uses `allowed.edit` to show/hide the Edit link.
 - Filters/pagination/status tabs in `Orders()` (lines 854–1424) are driven by URL search params and are out of scope — not touched.
 - Brand tokens (`Frontend/src/styles.css`): primary teal `#007478`, background `#f7f9fa`, foreground `#213335`, muted `#5f6f71`, border `#e5ebeb`, radius `12px`, font Cairo. Tailwind v4, CSS-first config, no CSS modules/styled-components.
-- Icon library: `lucide-react` only (no `react-icons`/`heroicons`). No official WhatsApp glyph in lucide. No dedicated `Tooltip` component anywhere in the codebase — tooltips are done via native `title` + `aria-label`.
+- Icon library: `lucide-react` only (no `react-icons`/`heroicons`). No dedicated `Tooltip` component anywhere in the codebase — tooltips are done via native `title` + `aria-label`.
+- **Existing reusable WhatsApp helper**: `whatsappLink(phone)` in `Frontend/src/lib/utils.ts:41` — already normalizes a local `07XXXXXXXXX` or international `9647XXXXXXXXX`/`+9647XXXXXXXXX` number into `https://wa.me/9647XXXXXXXXX`, with a safe fallback for malformed input. Already used by `Customers.tsx:123` and `CustomerDetail.tsx:150`.
+- **Existing contact-icon-chip precedent**: `Customers.tsx` lines 119–135 render a WhatsApp action in a table's actions column as `<a href={whatsappLink(...)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label="..." className="inline-flex items-center justify-center w-[30px] h-[30px] rounded-[7px] bg-[#eaf6f0] text-[#288475] [&:hover]:bg-[#dcf0e7]"><MessageCircle size={15} /></a>`. This is the same shape of problem (icon action button inside a clickable table row) already solved once in this codebase — the orders list redesign should reuse this exact pattern rather than introducing a new button convention or a custom WhatsApp SVG.
 
 ## Design
 
@@ -45,21 +47,25 @@ No new component — same `DataTable` CSS-grid card mode. Each card keeps the sa
 
 Props: `{ orderId: string; phone?: string; instagramUsername?: string; allowEdit: boolean }`.
 
-Four compact icon buttons (~32px, rounded, Tailwind hover/active transition, no new Tooltip primitive — native `title` + `aria-label` in Arabic):
+Four icon-chip buttons matching the existing `Customers.tsx` contact-action precedent: `inline-flex items-center justify-center w-[30px] h-[30px] rounded-[7px]` with a per-action tint and `[&:hover]:bg-{darker}` transition, native `title` + `aria-label` in Arabic (no new Tooltip primitive):
 
-1. **Call** (`Phone` lucide icon) — `<a href="tel:{phone}">`. Disabled (`aria-disabled`, `opacity-40`, click-guarded, `pointer-events` left enabled so `title` still shows) with `title="رقم الهاتف غير متوفر"` when `phone` is falsy.
-2. **WhatsApp** (hand-rolled inline SVG of the official glyph; neutral/gray at rest, WhatsApp green `#25D366` on hover/focus so it doesn't visually compete with the teal brand color at idle) — `<a href="https://wa.me/{phone.replace('+','')}">`. Same disabled condition as Call. No extra phone re-normalization — `phone` is already canonical international format.
-3. **Instagram** (lucide `Instagram` icon) — `<a href="https://ig.me/m/{encodeURIComponent(instagramUsername.replace(/^@/, ''))}">`. Disabled with `title="لا يوجد حساب إنستغرام مسجل"` when `instagramUsername` is missing.
-4. **Edit** (lucide `Pencil`/`SquarePen` icon) — only rendered when `allowEdit` is true (same `actionsFor(...).edit` check used today); `<Link to="/orders/{orderId}/edit">`, `e.stopPropagation()`.
+1. **Call** (`Phone` lucide icon, teal tint `bg-[#e6f1f1] text-[#007478] [&:hover]:bg-[#d7e9e9]`) — `<a href="tel:{phone}">`. Disabled (`aria-disabled`, `opacity-40`, click-guarded, `pointer-events` left enabled so `title` still shows) with `title="رقم الهاتف غير متوفر"` when `phone` is falsy.
+2. **WhatsApp** (`MessageCircle` lucide icon, same green tint as `Customers.tsx`: `bg-[#eaf6f0] text-[#288475] [&:hover]:bg-[#dcf0e7]`) — `<a href={whatsappLink(phone)}>`, reusing the existing `whatsappLink` helper (`Frontend/src/lib/utils.ts:41`) instead of custom URL construction, so the same local/international normalization already used on the Customers page applies here. Same disabled condition as Call.
+3. **Instagram** (`Instagram` lucide icon, pink/purple tint `bg-[#fbeef6] text-[#b23a7b] [&:hover]:bg-[#f6ddec]`) — `<a href="https://ig.me/m/{encodeURIComponent(instagramUsername.replace(/^@/, ''))}">`. Disabled with `title="لا يوجد حساب إنستغرام مسجل"` when `instagramUsername` is missing.
+4. **Edit** (`Pencil` lucide icon, neutral tint `bg-[#eef1f1] text-[#5f6f71] [&:hover]:bg-[#e3e8e8]`) — only rendered when `allowEdit` is true (same `actionsFor(...).edit` check used today); `<Link to="/orders/{orderId}/edit">`, `e.stopPropagation()`.
 
-All four buttons call `e.stopPropagation()` so clicking them never triggers the row's `onRowClick` navigation.
+All four buttons call `e.stopPropagation()` so clicking them never triggers the row's `onRowClick` navigation; WhatsApp/Instagram also use `target="_blank" rel="noreferrer"`, matching the `Customers.tsx` precedent.
 
 ### 4. Explicitly unchanged
 
 - `actionsFor` permission logic and all other row-level gating.
-- URL-param-driven filters, search, date range, status tabs, pagination (`Pager`), `/orders` and `/orders/stats` queries.
-- Backend models, routes, phone-normalization helper — no backend changes at all.
+- URL-param-driven filters, search (including searching by order number or mobile number — this already goes through the backend `search` query param, independent of which columns the table renders, so removing the columns doesn't affect it), date range, status tabs, pagination (`Pager`), sorting, `/orders` and `/orders/stats` queries.
+- Backend models, routes, phone-normalization helper, inventory/shipping integration, order status management — no backend changes at all, and no other page touched.
 - `order.orderNumber` and `order.customer.phone/secondaryPhone/instagramUsername` remain fully stored and visible on `OrderDetail`.
+
+### Approval
+
+The user has reviewed this spec and explicitly authorized proceeding straight to implementation without a further design-approval round-trip; verification is via tests, typecheck, build, and manual desktop/mobile check instead.
 
 ### 5. Testing
 
