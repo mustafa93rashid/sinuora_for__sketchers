@@ -97,7 +97,7 @@ class OrderController {
 
     const [statusHistory, issueDocs] = await Promise.all([
       OrderStatusHistory.find({ order: order._id })
-        .populate("changedBy", "fullName email role")
+        .populate("changedBy", "fullName email role avatar")
         .sort({ createdAt: 1, _id: 1 }),
       orderIssueHelper.findForOrder(order._id),
     ]);

@@ -21,17 +21,17 @@ import type { TeamMember, UserSessionDetail, Presence } from "../lib/types";
 // superadmin can use without leaving the page, same as the table they
 // replace.
 
-function initials(fullName: string) {
+export function initials(fullName: string) {
   return fullName[0] ?? "؟";
 }
 
-const PRESENCE_DOT_CLASS: Record<Presence, string> = {
+export const PRESENCE_DOT_CLASS: Record<Presence, string> = {
   online: "bg-[#1f9d6c]",
   idle: "bg-[#d8a63e]",
   offline: "bg-[#c3cccb]",
 };
 
-function PresenceDot({
+export function PresenceDot({
   presence,
   className,
 }: {

@@ -300,6 +300,11 @@ export interface Order {
   _id: string;
   orderNumber: string;
   customer: Customer;
+  // The CRM customer profile this order is linked to - always present on
+  // the raw Mongoose document (set at creation/edit by order.helper.js)
+  // but only meaningful as a link target once the Customer CRM feature
+  // exists; null for an order whose customer lookup/creation failed.
+  customerRef?: string | null;
   items: OrderItem[];
   status: Status;
   totalAmount: number;
@@ -354,7 +359,7 @@ export interface History {
   // null (never a fictional employee) for a provider-driven automatic
   // issue event (`source === "alwaseet"`) - attribute those to "واسعيت"
   // by checking `source` below, not by falling back to a generic label.
-  changedBy?: { fullName: string } | null;
+  changedBy?: Pick<User, "fullName" | "avatar"> | null;
   createdAt: string;
   reason?: string;
   note?: string;
@@ -422,7 +427,7 @@ export interface IssueEvent {
   note?: string;
   resolution?: string;
   // null (never a fictional employee) for every "alwaseet_*" action.
-  performedBy?: { fullName: string } | null;
+  performedBy?: Pick<User, "fullName" | "avatar"> | null;
   createdAt: string;
 }
 export interface OrderIssue {
@@ -444,8 +449,8 @@ export interface OrderIssue {
   providerUpdatedAt?: string | null;
   syncedAt?: string | null;
   // null (never a fictional employee) for an "alwaseet" issue.
-  createdBy?: { fullName: string } | string | null;
-  resolvedBy?: { fullName: string } | string | null;
+  createdBy?: Pick<User, "fullName" | "avatar"> | string | null;
+  resolvedBy?: Pick<User, "fullName" | "avatar"> | string | null;
   resolvedAt?: string | null;
   resolution?: string | null;
   events: IssueEvent[];

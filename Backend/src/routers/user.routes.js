@@ -43,8 +43,12 @@ router.get("/", [auth, role(["superadmin", "manager"])], getUsersValidation, asy
 router.post("/", [auth, role(["superadmin"]), ...createUserValidation], asyncHandler(userController.createUser));
 
 // Must stay registered before "/:id" - otherwise that route's :id param
-// would greedily match the literal "team" segment first.
-router.get("/team", [auth, role(["superadmin", "manager", "saler"])], asyncHandler(userController.getTeamDirectory));
+// would greedily match the literal "team" segment first. Open to every
+// authenticated role (not just superadmin/manager/saler) since the
+// Overview dashboard's team-presence strip needs it for every role,
+// including follow-up - safe because getTeamDirectory only ever returns
+// name/role/avatar/presence, never anything sensitive.
+router.get("/team", [auth, role(["superadmin", "manager", "saler", "follow-up"])], asyncHandler(userController.getTeamDirectory));
 
 router.get("/:id", [auth, role(["superadmin"]), ...userIdValidation], asyncHandler(userController.getUserById));
 

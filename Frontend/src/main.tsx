@@ -17,7 +17,7 @@ const Orders = lazy(() =>
     import("./pages/Orders").then((m) => ({ default: m.Orders })),
   ),
   OrderDetail = lazy(() =>
-    import("./pages/Orders").then((m) => ({ default: m.OrderDetail })),
+    import("./pages/OrderDetail").then((m) => ({ default: m.OrderDetail })),
   );
 const Customers = lazy(() =>
     import("./pages/Customers").then((m) => ({ default: m.Customers })),

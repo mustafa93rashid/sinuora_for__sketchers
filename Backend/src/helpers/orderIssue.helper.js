@@ -430,9 +430,9 @@ class OrderIssueHelper {
 
   findForOrder = (orderId) =>
     OrderIssue.find({ order: orderId })
-      .populate("createdBy", "fullName")
-      .populate("resolvedBy", "fullName")
-      .populate("events.performedBy", "fullName")
+      .populate("createdBy", "fullName avatar")
+      .populate("resolvedBy", "fullName avatar")
+      .populate("events.performedBy", "fullName avatar")
       .sort({ createdAt: 1, _id: 1 });
 
   // ==================== Get Issues For Order (standalone) ====================

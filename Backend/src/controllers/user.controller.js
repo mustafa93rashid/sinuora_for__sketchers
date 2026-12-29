@@ -206,23 +206,36 @@ class UserController {
   };
 
   // ==================== Get Team Directory ====================
-  // Minimal, intentionally narrow roster (name/role/avatar only - no
-  // email, no pagination, no search) for the Orders page's "created by"
-  // employee filter. Unlike getAllUsers (superadmin/manager-only user
-  // management), this is available to Sales Employees too - full order
-  // collaboration (section 5) needs them to pick any teammate to filter
-  // by, but that doesn't warrant exposing the full user-management
-  // endpoint's email/account-status fields to them.
+  // Minimal, intentionally narrow roster (name/role/avatar/presence only -
+  // no email, no pagination, no search) for the Orders page's "created by"
+  // employee filter and the Overview hero banner's team-presence strip.
+  // Unlike getAllUsers (superadmin/manager-only user management), this is
+  // available to every authenticated role - both consumers only ever need
+  // a teammate's name/role/photo/presence, never their email or account
+  // status, so the response is built as plain objects with an explicit
+  // field list rather than returning the Mongoose documents directly -
+  // that whitelist is what keeps this safe to widen further in the future
+  // without accidentally leaking a newly-added User field. `lastActivityAt`
+  // is selected only to compute `presence` below; it never reaches the
+  // response itself. Only active, non-deleted users are listed.
 
   getTeamDirectory = async (req, res) => {
-    const users = await User.find({ deletedAt: null })
-      .select("fullName role avatar")
+    const users = await User.find({ deletedAt: null, isActive: true })
+      .select("fullName role avatar lastActivityAt")
       .sort({ fullName: 1 });
+
+    const data = users.map((u) => ({
+      _id: u._id,
+      fullName: u.fullName,
+      role: u.role,
+      avatar: u.avatar,
+      presence: presenceFor(u._id, u.lastActivityAt),
+    }));
 
     return res.status(200).json({
       success: true,
-      results: users.length,
-      data: users,
+      results: data.length,
+      data,
     });
   };
 

@@ -55,6 +55,7 @@ import { DateRangePicker, type DateRangeValue } from "../components/DateRangePic
 import { IraqOrdersMap } from "../components/IraqOrdersMap";
 import { EmployeePerformanceGrid } from "../components/EmployeePerformance";
 import { SalesTrendChart } from "../components/SalesTrendChart";
+import { TeamPresenceStrip } from "../components/TeamPresenceStrip";
 import { SalesRankList, type SalesRankRow } from "../components/SalesRankList";
 const statusField: Record<string, keyof DashboardStatistics> = {
   New: "newOrders",
@@ -317,9 +318,7 @@ export default function Overview() {
           <h2>حافظ على استمرار كل خطوة.</h2>
           <p>من أول طلب إلى آخر عملية توصيل.</p>
         </div>
-        <Link to="/orders">
-          انتقل إلى الطلبات <ArrowUpRight size={20} />
-        </Link>
+        <TeamPresenceStrip />
         <div
           className={
             "strip-decoration absolute end-[110px] top-[-40px] text-[#dcece6] [transform:rotate(-17deg)] [&_svg]:w-[210px] [&_svg]:h-[210px] [&_svg]:[stroke-width:.5] max-[768px]:end-[-25px] max-[768px]:top-[15px] max-[768px]:opacity-[.6] max-[768px]:[&_svg]:w-[170px] max-[768px]:[&_svg]:h-[170px]"
